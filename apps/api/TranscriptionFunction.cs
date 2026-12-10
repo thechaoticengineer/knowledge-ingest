@@ -168,28 +168,37 @@ public sealed class TranscriptionFunction(
     private static TranscriptionResponse Describe(Guid id, TranscriptionJob job, GeminiClient.Interaction interaction)
     {
         var jobId = id.ToString("N");
-        switch (interaction.Status)
+        var source = job.Source;
+        TranscriptionResponse result = interaction.Status switch
         {
-            case "in_progress":
-                return new(jobId, "processing", job.Source);
-            case "completed":
-                var content = interaction.Steps?.LastOrDefault(step => step.Type == "model_output")?.Content;
-                var output = string.Concat(content?.Where(part => part.Type == "text").Select(part => part.Text) ?? []);
-                var transcript = string.IsNullOrWhiteSpace(output)
-                    ? null
-                    : JsonSerializer.Deserialize<Transcript>(output, JsonOptions);
-                return string.IsNullOrWhiteSpace(transcript?.Text)
-                    ? new(jobId, "failed", job.Source, Error: "Gemini returned no transcript.")
-                    : new(jobId, "completed", job.Source, transcript);
-            case "cancelled":
-                return new(jobId, "cancelled", job.Source, Error: "Gemini cancelled transcription.");
-            case "incomplete" or "requires_continuation":
-                return new(jobId, "failed", job.Source, Error: "Gemini returned an incomplete transcript.");
-            case "failed" or "requires_action":
-                return new(jobId, "failed", job.Source, Error: "Gemini could not transcribe this video.");
-            default:
-                throw new HttpRequestException("Gemini returned an unknown interaction status.");
-        }
+            "in_progress" => new(jobId, "processing", source),
+            "completed" => DescribeCompleted(jobId, source, interaction.Steps),
+            "cancelled" => new(jobId, "cancelled", source, Error: "Gemini cancelled transcription."),
+            "incomplete" or "requires_continuation" => new(jobId, "failed", source, Error: "Gemini returned an incomplete transcript."),
+            "failed" or "requires_action" => new(jobId, "failed", source, Error: "Gemini could not transcribe this video."),
+            _ => throw new HttpRequestException("Gemini returned an unknown interaction status.")
+        };
+
+        return result with
+        {
+            Model = interaction.Model,
+            ServiceTier = interaction.ServiceTier,
+            Usage = interaction.Usage is { } usage
+                ? new TokenUsage(usage.InputTokens, usage.OutputTokens, usage.ThinkingTokens, usage.CachedInputTokens)
+                : null
+        };
+    }
+
+    private static TranscriptionResponse DescribeCompleted(string jobId, YouTubeSource source, GeminiClient.Step[]? steps)
+    {
+        var content = steps?.LastOrDefault(step => step.Type == "model_output")?.Content;
+        var output = string.Concat(content?.Where(part => part.Type == "text").Select(part => part.Text) ?? []);
+        var transcript = string.IsNullOrWhiteSpace(output)
+            ? null
+            : JsonSerializer.Deserialize<Transcript>(output, JsonOptions);
+        return string.IsNullOrWhiteSpace(transcript?.Text)
+            ? new(jobId, "failed", source, Error: "Gemini returned no transcript.")
+            : new(jobId, "completed", source, transcript);
     }
 
     private static Task ErrorAsync(HttpContext context, int statusCode, string message)
@@ -201,8 +210,10 @@ public sealed class TranscriptionFunction(
     private sealed record SubmitRequest(SourceRequest? Source);
     private sealed record SourceRequest(string? Type, string? Url);
     private sealed record Transcript(string? Text, string? Language);
+    private sealed record TokenUsage(long? InputTokens, long? OutputTokens, long? ThinkingTokens, long? CachedInputTokens);
     private sealed record TranscriptionResponse(
-        string Id, string Status, YouTubeSource Source, Transcript? Transcript = null, string? Error = null);
+        string Id, string Status, YouTubeSource Source, Transcript? Transcript = null, string? Error = null,
+        string? Model = null, string? ServiceTier = null, TokenUsage? Usage = null);
 }
 
 public sealed record TranscriptionJob(YouTubeSource Source, string InteractionId);

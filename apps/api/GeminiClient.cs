@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.Configuration;
 
 namespace KnowledgeIngest.Api;
@@ -79,7 +80,16 @@ public sealed class GeminiClient(HttpClient httpClient, IConfiguration configura
             ?? throw new HttpRequestException("Gemini returned an empty response.");
     }
 
-    internal sealed record Interaction(string? Id, string? Status, Step[]? Steps);
+    internal sealed record Interaction(
+        string? Id, string? Status, Step[]? Steps, string? Model,
+        [property: JsonPropertyName("service_tier")] string? ServiceTier, Usage? Usage);
+
+    internal sealed record Usage(
+        [property: JsonPropertyName("total_input_tokens")] long? InputTokens,
+        [property: JsonPropertyName("total_output_tokens")] long? OutputTokens,
+        [property: JsonPropertyName("total_thought_tokens")] long? ThinkingTokens,
+        [property: JsonPropertyName("total_cached_tokens")] long? CachedInputTokens);
+
     internal sealed record Step(string? Type, Content[]? Content);
     internal sealed record Content(string? Type, string? Text);
 }

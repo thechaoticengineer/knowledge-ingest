@@ -56,6 +56,11 @@ few seconds while `status` is `processing`. A `completed` response includes
 `transcript.text` and `transcript.language`. A `failed` or `cancelled` response
 includes an error. Submitting the same URL again creates a new Gemini job.
 
+The job response also exposes `model`, `serviceTier` and `usage` when Gemini
+reports them. `usage` includes `inputTokens`, `outputTokens`, `thinkingTokens`
+and `cachedInputTokens`. Cached tokens are a subset of input and thinking tokens
+are counted separately from output text. Missing metrics are `null`.
+
 The function uses `gemini-3.8-flash` by default. Set `GEMINI_MODEL` to try another
 Gemini model that supports YouTube input, audio-only video processing, and
 background execution. Gemini processes the video's audio track and runs the
