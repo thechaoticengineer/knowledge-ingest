@@ -57,10 +57,11 @@ few seconds while `status` is `processing`. A `completed` response includes
 includes an error. Submitting the same URL again creates a new Gemini job.
 
 The function uses `gemini-3.8-flash` by default. Set `GEMINI_MODEL` to try another
-Gemini model that supports YouTube input and background execution. Gemini runs the
-transcription remotely. The function keeps job IDs in memory, so submit a new job
-after restarting it. Compare the output against the recording to check verbatim
-accuracy and coverage, especially for longer videos.
+Gemini model that supports YouTube input, audio-only video processing, and
+background execution. Gemini processes the video's audio track and runs the
+transcription remotely. The function keeps job IDs in memory, so submit a new
+job after restarting it. Compare the output against the recording to check
+verbatim accuracy and coverage, especially for longer videos.
 
 ## Repository layout
 

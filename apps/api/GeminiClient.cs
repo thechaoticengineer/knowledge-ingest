@@ -28,7 +28,12 @@ public sealed class GeminiClient(HttpClient httpClient, IConfiguration configura
                 input = new object[]
                 {
                     new { type = "text", text = Prompt },
-                    new { type = "video", uri = videoUrl }
+                    new
+                    {
+                        type = "video",
+                        uri = videoUrl,
+                        processing = new { type = "static", content_layers = new[] { "audio" } }
+                    }
                 },
                 response_format = new
                 {
