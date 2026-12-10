@@ -17,14 +17,25 @@ and language when known.
 ## Run the local prototype
 
 Install the .NET 10 SDK and obtain a [Gemini API key](https://aistudio.google.com/apikey).
-From the repository root, enter the key at the hidden prompt and start the function:
+From the repository root, save the key once in .NET User Secrets. This Bash
+example uses `jq` to pass the key as JSON on standard input:
 
 ```bash
-read -rs -p 'Gemini API key: ' GEMINI_API_KEY
+read -rs -p 'Gemini API key: ' knowledge_ingest_key
 printf '\n'
-export GEMINI_API_KEY
-dotnet run --project apps/api
+printf '%s' "$knowledge_ingest_key" | jq -Rs '{GEMINI_API_KEY: .}' |
+  dotnet user-secrets set --project apps/api
+unset knowledge_ingest_key
 ```
+
+Run the function in the `Development` environment to load the saved key:
+
+```bash
+DOTNET_ENVIRONMENT=Development dotnet run --project apps/api
+```
+
+The `GEMINI_API_KEY` environment variable also works and takes precedence over
+the saved key when both are set.
 
 In another terminal, submit a public video to the listener on `127.0.0.1:8080`:
 

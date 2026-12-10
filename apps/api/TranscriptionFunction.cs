@@ -5,12 +5,26 @@ using Google.Cloud.Functions.Framework;
 using Google.Cloud.Functions.Hosting;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace KnowledgeIngest.Api;
 
 public sealed class Startup : FunctionsStartup
 {
+    public override void ConfigureAppConfiguration(WebHostBuilderContext context, IConfigurationBuilder configuration)
+    {
+        if (context.HostingEnvironment.IsDevelopment())
+        {
+            var userSecrets = new ConfigurationBuilder().AddUserSecrets<Startup>(optional: true);
+            foreach (var source in userSecrets.Sources)
+            {
+                configuration.Sources.Insert(0, source);
+            }
+        }
+    }
+
     public override void ConfigureServices(WebHostBuilderContext context, IServiceCollection services)
     {
         services.AddSingleton<ConcurrentDictionary<Guid, TranscriptionJob>>();
