@@ -72,10 +72,13 @@ this automated reference require checking the audio.
 
 ## Conclusion
 
-Flash-Lite delivered a usable transcript on the 22-minute sample. Keep 3.8
-Flash for single requests on recordings like the 87-minute sample. These two
-recordings leave the practical length limit open.
+In a single request, Flash-Lite completed the 22:15 recording. It failed on the
+87:05 recording because repeated passages exhausted the output budget. The
+maximum reliable duration remains unknown. Use 3.8 Flash for a single request
+on a recording like the 87:05 sample.
 
-To test splitting, submit 5–10-minute intervals from the start and middle of
-the longer recording using YouTube offsets. Measure coverage, repeated passages
-and per-clip cost before running the entire recording as a sequence of clips. [Gemini clipping documentation](https://aistudio.google.com/docs/video-understanding#clipping-intervals)
+For longer videos, the next test is to split the recording into 5–10-minute
+clips and transcribe each one separately with Flash-Lite. Start with clips from
+the beginning and middle of the 87:05 recording using YouTube offsets. Check
+coverage, repetition, and cost per clip before testing the full recording as a
+sequence of clips. [Gemini clipping documentation](https://aistudio.google.com/docs/video-understanding#clipping-intervals)
