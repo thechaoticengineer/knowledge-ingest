@@ -54,7 +54,16 @@ curl http://127.0.0.1:8080/transcriptions/YOUR_JOB_ID
 Replace `YOUR_JOB_ID` with the response ID before running the command. Poll every
 few seconds while `status` is `processing`. A `completed` response includes
 `transcript.text` and `transcript.language`. A `failed` or `cancelled` response
-includes an error. Submitting the same URL again creates a new Gemini job.
+includes `error` and `errorCode`. Submitting the same URL again creates a new
+Gemini job.
+
+HTTP error responses also include a `requestId` for matching the server log.
+Gemini billing failures return `402` and `gemini_billing_required`. A provider
+rate limit returns `429` and `gemini_rate_limited`, with `Retry-After` when Gemini
+sends it. Credential or model access issues return `502` and `gemini_access_denied`.
+An upstream timeout returns `504` and `gemini_timeout`.
+When Gemini reports a quota failure during processing, polling returns the failed
+job with `gemini_rate_limited` in `errorCode`.
 
 The job response also exposes `model`, `serviceTier` and `usage` when Gemini
 reports them. `usage` includes `inputTokens`, `outputTokens`, `thinkingTokens`

@@ -1,4 +1,6 @@
+using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Configuration;
 
@@ -57,7 +59,7 @@ public sealed class GeminiClient(HttpClient httpClient, IConfiguration configura
         var interaction = await SendAsync(request, cancellationToken);
         if (string.IsNullOrWhiteSpace(interaction.Id))
         {
-            throw new HttpRequestException("Gemini returned no interaction ID.");
+            throw new JsonException("Gemini returned no interaction ID.");
         }
 
         return interaction;
@@ -75,14 +77,18 @@ public sealed class GeminiClient(HttpClient httpClient, IConfiguration configura
         request.Headers.Add("x-goog-api-key", configuration["GEMINI_API_KEY"]);
         request.Headers.Add("Api-Revision", "2026-05-20");
         using var response = await httpClient.SendAsync(request, cancellationToken);
-        response.EnsureSuccessStatusCode();
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new GeminiHttpException(response.StatusCode, response.Headers.RetryAfter?.ToString());
+        }
+
         return await response.Content.ReadFromJsonAsync<Interaction>(cancellationToken)
-            ?? throw new HttpRequestException("Gemini returned an empty response.");
+            ?? throw new JsonException("Gemini returned an empty response.");
     }
 
     internal sealed record Interaction(
         string? Id, string? Status, Step[]? Steps, string? Model,
-        [property: JsonPropertyName("service_tier")] string? ServiceTier, Usage? Usage);
+        [property: JsonPropertyName("service_tier")] string? ServiceTier, Usage? Usage, InteractionError[]? Errors);
 
     internal sealed record Usage(
         [property: JsonPropertyName("total_input_tokens")] long? InputTokens,
@@ -92,4 +98,11 @@ public sealed class GeminiClient(HttpClient httpClient, IConfiguration configura
 
     internal sealed record Step(string? Type, Content[]? Content);
     internal sealed record Content(string? Type, string? Text);
+    internal sealed record InteractionError(string? Code);
+}
+
+internal sealed class GeminiHttpException(HttpStatusCode statusCode, string? retryAfter)
+    : HttpRequestException($"Gemini returned HTTP {(int)statusCode}.", null, statusCode)
+{
+    public string? RetryAfter { get; } = retryAfter;
 }
