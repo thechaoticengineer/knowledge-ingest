@@ -11,6 +11,7 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -435,6 +436,37 @@ private slots:
         QCOMPARE(translator.translate("Main", "Save"), QString("Salvar"));
         QCOMPARE(translator.translate("Main", "Open"), QString("Abrir"));
         QVERIFY(translator.translate("Main", "Quit").isNull());
+    }
+
+    void translatorResolvesOmarchyLanguageOverrides() {
+        QTemporaryDir directory;
+        QVERIFY(QDir(directory.path()).mkpath("omarchy"));
+        QVERIFY(write(directory.filePath("omarchy/language"), "pl\n"));
+        const QString overridePath = directory.filePath("other-language");
+        QVERIFY(write(overridePath, "da\n"));
+
+        const QByteArray originalConfig = qgetenv("XDG_CONFIG_HOME");
+        const QByteArray originalOverride = qgetenv("OMARCHY_LANGUAGE_FILE");
+        const auto restoreEnvironment = qScopeGuard([&] {
+            if (originalConfig.isNull())
+                qunsetenv("XDG_CONFIG_HOME");
+            else
+                qputenv("XDG_CONFIG_HOME", originalConfig);
+            if (originalOverride.isNull())
+                qunsetenv("OMARCHY_LANGUAGE_FILE");
+            else
+                qputenv("OMARCHY_LANGUAGE_FILE", originalOverride);
+        });
+        QVERIFY(qputenv("XDG_CONFIG_HOME", QFile::encodeName(directory.path())));
+        QVERIFY(qunsetenv("OMARCHY_LANGUAGE_FILE"));
+        Translator configTranslator;
+        QCOMPARE(configTranslator.language(), "pl");
+
+        QVERIFY(qputenv("OMARCHY_LANGUAGE_FILE", QFile::encodeName(overridePath)));
+        Translator explicitTranslator;
+        QCOMPARE(explicitTranslator.language(), "da");
+        QVERIFY(write(overridePath, "ar\n"));
+        QTRY_COMPARE(explicitTranslator.language(), "ar");
     }
 
     void translatorSeesAFirstPick() {
