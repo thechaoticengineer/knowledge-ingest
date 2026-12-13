@@ -215,20 +215,21 @@ Times include upload. Word error rates use 6,772 reference words from Book I.
 | Setup | Time | Estimated Gemini cost | Result |
 | --- | ---: | ---: | --- |
 | Gemini 3.8 Flash, whole file | 2 min 36 s | $0.137 | 1.70% word error rate |
-| Gemini 3.8 Flash, three overlapping parts, two at a time | 3 min 48 s | $0.269 | 1.76% word error rate after two retries and a merge |
+| Gemini 3.8 Flash, three overlapping parts, two at a time | — | $0.188 | 1.76% word error rate on the merged transcript |
 | Gemini 3.5 Flash-Lite, three overlapping parts, two at a time | 5 min 55 s | $0.36 | Two incomplete parts and a gap of about 4 min 45 s in the completed part |
 
-With Flash 3.8, the first chunked run took 2 min 15 s. At the 10,000-token cap,
-parts 2 and 3 stopped after using 7,048 and 8,229 thinking tokens respectively.
-Both finished when retried in parallel with a 20,000-token cap. The merge
-removed 21 and 23 duplicate words at the two joins. Removing exact matches
-alone yielded a 2.10% word error rate.
+The chunked Flash estimate uses the three completed transcriptions and one
+Flash-Lite overlap check. It applies the standard uncached input rate to their
+reported token usage. The parts added 678 input tokens and used 13,675 thinking
+tokens. The whole-file run used 342 thinking tokens. The merge removed 21 and 23
+duplicate words at the two joins. Matching exact overlaps alone yielded a
+2.10% word error rate.
 
-The three parts added 678 input tokens on their first submissions. The higher
-cost came mainly from thinking tokens and retrying the two incomplete parts.
-The estimated total includes all five transcription requests, the cached input
-rate on the retries, and one Flash-Lite overlap check. The time sums the
-first run, parallel retries, and merge, excluding pauses between those stages.
+At the 10,000-token cap, parts 2 and 3 stopped after using 7,048 and 8,229
+thinking tokens respectively. Both finished when retried in parallel with
+a 20,000-token cap. The observed cost for all five transcription requests and
+the merge was $0.269 at the reported cache rates. The measured 3 min 48 s
+includes the initial run, parallel retries, and merge.
 
 **Repeated text in the model's output can feed further repetition and turn
 into a loop.** In the original Flash-Lite run, before the per-part limit was
