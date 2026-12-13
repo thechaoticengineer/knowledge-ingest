@@ -521,7 +521,9 @@ private slots:
         const QString transcriptText = QString("<b>Sample transcript</b>\n\n")
             + QString("A paragraph of transcript that can be read in the desktop app.\n\n").repeated(20);
         const QJsonObject transcriptBody{{"text", transcriptText}, {"language", "en"}};
-        api.replies = {{400, R"({"error":"Provide a YouTube URL."})"},
+        const QString errorText = QString("The API could not process this YouTube URL. ").repeated(5).trimmed();
+        const QJsonDocument invalidSource(QJsonObject{{"error", errorText}});
+        api.replies = {{400, invalidSource.toJson(QJsonDocument::Compact)},
                        {202, jobResponse(R"("status":"processing")")},
                        {200, jobResponse(R"("status":"completed","transcript":)"
                                          + QJsonDocument(transcriptBody).toJson(QJsonDocument::Compact))}};
@@ -546,11 +548,12 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(window));
 
         auto *url = item(window->contentItem(), "urlField");
+        auto *page = item(window->contentItem(), "page");
         auto *submit = item(window->contentItem(), "submitButton");
         auto *status = item(window->contentItem(), "jobStatus");
         auto *copy = item(window->contentItem(), "copyButton");
         auto *transcript = item(window->contentItem(), "transcriptText");
-        QVERIFY(url && submit && status && copy && transcript);
+        QVERIFY(page && url && submit && status && copy && transcript);
         QVERIFY(url->hasActiveFocus());
         QVERIFY(!submit->isEnabled());
         QVERIFY(!copy->isEnabled());
@@ -558,7 +561,9 @@ private slots:
         QTest::keyClick(window, Qt::Key_B);
         QVERIFY(submit->isEnabled());
         QTest::keyClick(window, Qt::Key_Return);
-        QTRY_COMPARE(status->property("text").toString(), "Provide a YouTube URL.");
+        QTRY_COMPARE(status->property("text").toString(), errorText);
+        QTRY_VERIFY(page->property("contentHeight").toReal() > page->height()
+                    - page->property("topMargin").toReal() - page->property("bottomMargin").toReal());
 
         QGuiApplication::clipboard()->setText("https://youtu.be/jNQXAC9IVRw");
         QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);

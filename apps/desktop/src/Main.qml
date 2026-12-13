@@ -62,18 +62,26 @@ ApplicationWindow {
         onActivated: backend.copyTranscript()
     }
 
-    Item {
+    Flickable {
+        id: page
+        objectName: "page"
         anchors.fill: parent
+        topMargin: 24
+        bottomMargin: 28
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        flickableDirection: Flickable.VerticalFlick
+        contentWidth: width
+        contentHeight: Math.max(height - topMargin - bottomMargin, pageContents.implicitHeight)
+        ScrollBar.vertical: ScrollBar {}
         LayoutMirroring.enabled: win.rightToLeft
         LayoutMirroring.childrenInherit: true
 
         ColumnLayout {
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.topMargin: 24
-            anchors.bottomMargin: 28
-            width: Math.min(parent.width - 56, 960)
+            id: pageContents
+            x: (page.width - width) / 2
+            width: Math.min(page.width - 56, 960)
+            height: page.contentHeight
             spacing: 16
 
             RowLayout {
