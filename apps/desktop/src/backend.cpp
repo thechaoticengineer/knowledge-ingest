@@ -77,6 +77,7 @@ void Backend::submit(const QString &url) {
         return;
 
     m_jobId.clear();
+    m_sourceUrl = videoUrl;
     m_transcript.clear();
     m_language.clear();
     m_error.clear();
@@ -166,6 +167,9 @@ void Backend::receive(QNetworkReply *reply, bool submission) {
 
     m_jobId = jobId;
     m_status = status;
+    const QString returnedUrl = body.value("source").toObject().value("url").toString();
+    if (!returnedUrl.isEmpty())
+        m_sourceUrl = returnedUrl;
     if (status == "completed") {
         m_transcript = transcript.value("text").toString();
         m_language = transcript.value("language").toString();

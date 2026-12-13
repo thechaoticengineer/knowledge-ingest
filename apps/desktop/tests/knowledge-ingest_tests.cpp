@@ -231,7 +231,7 @@ private slots:
     void submitPollAndCopy() {
         FakeApi api;
         QVERIFY(api.listen());
-        const auto processing = jobResponse(R"("status":"processing")");
+        const auto processing = jobResponse("\"status\":\"processing\",\"source\":{\"url\":\"https://www.youtube.com/watch?v=jNQXAC9IVRw\"}");
         api.replies = {{202, processing}, {200, processing},
                        {200, jobResponse(R"("status":"completed","transcript":{"text":"Line 1\nLine <2> ","language":"pl"})")}};
         Backend backend(api.url(), 20);
@@ -254,6 +254,7 @@ private slots:
         for (const auto &request : api.requests.sliced(1))
             QCOMPARE(request.line, "GET /transcriptions/" + JobId + " HTTP/1.1");
         QCOMPARE(backend.language(), "pl");
+        QCOMPARE(backend.sourceUrl(), "https://www.youtube.com/watch?v=jNQXAC9IVRw");
         QCOMPARE(backend.transcript(), "Line 1\nLine <2> ");
         backend.copyTranscript();
         QVERIFY(backend.copied());
@@ -626,12 +627,15 @@ private slots:
         QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
         QTest::keyClick(window, Qt::Key_V, Qt::ControlModifier);
         QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
-        QTRY_COMPARE(status->property("text").toString(), "Transcription complete");
+        QTRY_COMPARE(status->property("text").toString(), "Transcription complete · https://youtu.be/jNQXAC9IVRw");
         QVERIFY(transcript->isVisible());
         QVERIFY(transcript->property("readOnly").toBool());
         QCOMPARE(transcript->property("text").toString(), transcriptText);
         QVERIFY(transcript->property("contentHeight").toReal() > window->height());
         QVERIFY(copy->isEnabled());
+
+        url->setProperty("text", "https://youtu.be/Q4m7x9b2F0k");
+        QCOMPARE(status->property("text").toString(), "Transcription complete · https://youtu.be/jNQXAC9IVRw");
 
         auto *discardDialog = window->findChild<QObject *>("discardDialog");
         QVERIFY(discardDialog);

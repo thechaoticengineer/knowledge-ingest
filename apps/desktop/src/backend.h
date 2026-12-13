@@ -11,6 +11,7 @@ class QNetworkReply;
 class Backend : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString status READ status NOTIFY changed)
+    Q_PROPERTY(QString sourceUrl READ sourceUrl NOTIFY changed)
     Q_PROPERTY(QString transcript READ transcript NOTIFY changed)
     Q_PROPERTY(QString language READ language NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
@@ -23,6 +24,7 @@ public:
                      int pollIntervalMs = 3000);
 
     QString status() const { return m_status; }
+    QString sourceUrl() const { return m_sourceUrl; }
     QString transcript() const { return m_transcript; }
     QString language() const { return m_language; }
     QString error() const;
@@ -50,6 +52,7 @@ private:
     QTimer m_poll;
     QString m_jobId;
     QString m_status = "idle";
+    QString m_sourceUrl;
     QString m_transcript;
     QString m_language;
     QString m_error;

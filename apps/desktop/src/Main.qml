@@ -147,6 +147,7 @@ ApplicationWindow {
                         Layout.preferredHeight: Math.max(44, win.font.pixelSize + 24)
                         Accessible.name: urlLabel.text
                         inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoPredictiveText
+                        readOnly: backend.busy
                         selectByMouse: true
                         padding: 12
                         background: Rectangle {
@@ -216,7 +217,7 @@ ApplicationWindow {
                         switch (backend.status) {
                         case "submitting": return qsTr("Submitting…")
                         case "processing": return qsTr("Transcribing…")
-                        case "completed": return qsTr("Transcription complete")
+                        case "completed": return qsTr("Transcription complete · %1").arg(backend.sourceUrl)
                         default: return ""
                         }
                     }
