@@ -324,6 +324,7 @@ private slots:
         QVERIFY(write(dir.path() + "/theme/colors.toml", "mode = \"light\"\n"
                                                          "theme_type = \"dark\"\n"
                                                          "accent = \"#112233\"\n"
+                                                         "color4 = \"#348abd\"\n"
                                                          "bg = #fafafa # paper\n"
                                                          "foreground = '#202020'\n"
                                                          "color1 = \"#aa0000\"\n"));
@@ -335,6 +336,17 @@ private slots:
         QCOMPARE(theme.foreground(), QColor("#202020"));
         QCOMPARE(theme.colors().value("red").value<QColor>(), QColor("#aa0000"));
         QVERIFY(theme.light());
+    }
+
+    void themeUsesTheBasePaletteAccent() {
+        QTemporaryDir directory;
+        QVERIFY(QDir(directory.path()).mkpath("theme"));
+        const QString path = directory.filePath("theme/colors.toml");
+        QVERIFY(write(path, "blue = \"#123456\"\ncolor4 = \"#348abd\"\n"));
+        Theme theme(directory.path());
+        QCOMPARE(theme.accent(), QColor("#348abd"));
+        QVERIFY(write(path, "blue = \"#123456\"\n"));
+        QTRY_COMPARE(theme.accent(), QColor("#123456"));
     }
 
     void themeAsksHyprlandAgainOnlyWhenItReloads() {

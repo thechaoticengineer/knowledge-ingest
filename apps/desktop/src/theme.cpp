@@ -28,6 +28,7 @@ const QHash<QString, QColor> &fallbackColors() {
 // (Omarchy's full resolver) tries them.
 const QList<QStringList> &aliases() {
     static const QList<QStringList> aliases{
+        {"accent", "color4", "blue"},
         {"background", "bg", "color0"}, {"foreground", "fg", "color7"}, {"red", "color1"},
         {"green", "color2"}, {"yellow", "color3"}, {"blue", "color4"}, {"magenta", "color5", "purple"},
         {"cyan", "color6"}, {"muted", "color8", "dark_foreground"},
