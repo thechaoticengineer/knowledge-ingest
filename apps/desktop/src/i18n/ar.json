@@ -6,6 +6,7 @@
   "Close the window": "أغلق النافذة",
   "Close window": "إغلاق النافذة",
   "Copied": "تم النسخ",
+  "Copy": "نسخ",
   "Copy the current transcript to keep it.": "انسخ النص الحالي للاحتفاظ به.",
   "Copy transcript": "انسخ النص",
   "Could not reach the local API. Start it and try again.": "تعذّر الاتصال بواجهة API المحلية. شغّلها وحاول مجددًا.",

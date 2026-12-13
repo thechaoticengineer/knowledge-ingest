@@ -228,9 +228,11 @@ ApplicationWindow {
                         spacing: 12
 
                         Label {
+                            Layout.minimumWidth: 0
                             text: qsTr("Transcript")
                             font.weight: Font.DemiBold
                             font.pixelSize: theme.textSize + 5
+                            wrapMode: Text.Wrap
                         }
 
                         Label {
@@ -244,7 +246,8 @@ ApplicationWindow {
                         Button {
                             objectName: "copyButton"
                             enabled: backend.status === "completed"
-                            text: backend.copied ? qsTr("Copied") : qsTr("Copy transcript")
+                            text: backend.copied ? qsTr("Copied") : qsTr("Copy")
+                            Accessible.name: backend.copied ? text : qsTr("Copy transcript")
                             flat: true
                             Material.roundedScale: theme.radius
                             onClicked: backend.copyTranscript()
