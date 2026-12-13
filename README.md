@@ -88,6 +88,9 @@ Upload one file with `multipart/form-data` using the `file` field.
 curl -i http://127.0.0.1:8080/transcriptions -F 'file=@recording.m4a'
 ```
 
+An optional `maxOutputTokens` form field sets a positive output token limit for
+that transcription.
+
 For a public link to a recording, use `source.type` set to `url`.
 
 ```bash
@@ -138,26 +141,59 @@ verbatim accuracy and coverage, especially for longer videos.
 
 ## Chunked transcription experiment
 
-With Python, FFmpeg, and the local API running, split an audio or video recording,
-submit its parts, and join the transcripts in the original order.
+The experiment uses Python and FFmpeg. To test Flash-Lite, run a separate API
+instance with the model set explicitly.
+
+```bash
+DOTNET_ENVIRONMENT=Development GEMINI_MODEL=gemini-3.5-flash-lite \
+  dotnet run --project apps/api -- --host 127.0.0.1 --port 8081
+```
+
+In another terminal, split an audio or video recording, submit its parts, and
+join the transcripts in the original order.
 
 ```bash
 python3 tools/transcribe_chunks.py split recording.mp4 experiment
-python3 tools/transcribe_chunks.py transcribe experiment --parallel 2
+python3 tools/transcribe_chunks.py transcribe experiment --api http://127.0.0.1:8081 --parallel 2
 python3 tools/transcribe_chunks.py merge experiment --ai
 ```
 
 The first part covers `00:00–20:10`, the next covers `20:00–40:10`, and the pattern
 continues until the recording ends. The `split` command extracts lossless FLAC
-audio. `transcribe` saves each job ID and transcript alongside its part. Running
-it again resumes jobs on the same API instance and skips finished transcripts.
+audio. `transcribe` caps each new part at **10,000 output tokens** and saves each
+job ID and finished transcript alongside its part. Running it again resumes
+jobs on the same API instance and skips finished transcripts. For a fresh
+comparison with the cap, split into a new directory.
 
 `merge` writes `experiment/transcript.txt`. It removes exact word matches at
 each join. With `--ai`, Gemini 3.5 Flash-Lite confirms close matches using only
 the previous part's ending and the next part's beginning. When the overlap is
 uncertain, both excerpts stay in the output. The same Gemini API key works for
 the API and the merge tool. Use `--output` to save a second merge for comparison.
-[Flash-Lite pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite)
+
+### One-hour benchmark
+
+The test used the first 60 minutes of Wiktor Korzeniewski's reading of
+[*Pan Tadeusz*](https://wolnelektury.pl/katalog/lektura/pan-tadeusz/).
+Times include upload. The run compared both model and chunking choices together.
+
+| Setup | Time | Estimated Gemini cost | Result |
+| --- | ---: | ---: | --- |
+| Gemini 3.8 Flash, whole file | 2 min 36 s | $0.14 | 1.7% word error rate over 6,772 reference words in Book I |
+| Gemini 3.5 Flash-Lite, three overlapping parts, two at a time | 5 min 55 s | $0.36 | Two incomplete parts and a gap of about 4 min 45 s in the completed part |
+
+**Repeated text in the model's output can feed further repetition and turn
+into a loop.** In this run, before the per-part limit was added, one eight-word
+sequence appeared 88 times. Both incomplete jobs generated 65,521 output
+tokens each. The split audio matched the corresponding source samples and
+merging never started. The output cap bounds how many tokens a loop can
+consume. A completed status can still contain omissions.
+[Flash pricing](https://aistudio.google.com/docs/models/gemini-3.8-flash#pricing) ·
+[Flash-Lite pricing](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite#pricing)
+
+A rerun of the first part with the cap completed in 36 seconds and used
+6,333 output tokens. It had a 59.0% word error rate over the 2,747 reference
+words in the fully recorded verses.
 
 Run the chunking tests with `python3 -B -m unittest discover -s tools`.
 

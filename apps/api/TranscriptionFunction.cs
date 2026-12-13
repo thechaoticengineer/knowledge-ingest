@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Google.Cloud.Functions.Framework;
@@ -153,7 +154,7 @@ public sealed class TranscriptionFunction(
         context.Features.Set<IFormFeature>(new FormFeature(request, new FormOptions
         {
             MultipartBodyLengthLimit = MaxUploadBodyBytes,
-            ValueCountLimit = 1
+            ValueCountLimit = 2
         }));
 
         IFormCollection form;
@@ -171,10 +172,25 @@ public sealed class TranscriptionFunction(
             await InvalidUploadAsync(context);
             return;
         }
-        if (form.Files.Count != 1 || form.Files[0] is not { Name: "file", Length: > 0 } file || form.Count != 0)
+        var hasOutputLimit = form.TryGetValue("maxOutputTokens", out var outputLimit);
+        if (form.Files.Count != 1 || form.Files[0] is not { Name: "file", Length: > 0 } file
+            || form.Count != (hasOutputLimit ? 1 : 0))
         {
             await InvalidUploadAsync(context);
             return;
+        }
+        int? maxOutputTokens = null;
+        if (hasOutputLimit)
+        {
+            if (outputLimit.Count != 1
+                || !int.TryParse(outputLimit[0], NumberStyles.None, CultureInfo.InvariantCulture, out var limit)
+                || limit == 0)
+            {
+                await ErrorAsync(context, StatusCodes.Status400BadRequest,
+                    new("invalid_output_limit", "Use a positive integer for maxOutputTokens."));
+                return;
+            }
+            maxOutputTokens = limit;
         }
         if (file.Length > MaxMediaBytes)
         {
@@ -194,13 +210,13 @@ public sealed class TranscriptionFunction(
         {
             await using var stream = file.OpenReadStream();
             var uploaded = await files.UploadAsync(stream, file.Length, format.MimeType, context.RequestAborted);
-            await StartJobAsync(context, new("file", FileName: fileName), new(format.Type, uploaded, format.MimeType));
+            await StartJobAsync(context, new("file", FileName: fileName), new(format.Type, uploaded, format.MimeType), maxOutputTokens);
         });
     }
 
-    private async Task StartJobAsync(HttpContext context, TranscriptionSource source, GeminiMedia media)
+    private async Task StartJobAsync(HttpContext context, TranscriptionSource source, GeminiMedia media, int? maxOutputTokens = null)
     {
-        var interaction = await gemini.SubmitAsync(media, context.RequestAborted);
+        var interaction = await gemini.SubmitAsync(media, context.RequestAborted, maxOutputTokens);
         var id = Guid.NewGuid();
         var job = new TranscriptionJob(source, interaction.Id!);
         var result = Describe(id, job, interaction);

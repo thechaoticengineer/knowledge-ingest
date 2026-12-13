@@ -23,6 +23,7 @@ from uuid import uuid4
 
 STRIDE = 20 * 60
 OVERLAP = 10
+MAX_OUTPUT_TOKENS = 10_000
 SEAM_WORDS = 80
 DEFAULT_API = "http://127.0.0.1:8080"
 DEFAULT_MERGE_MODEL = "gemini-3.5-flash-lite"
@@ -110,6 +111,8 @@ def api_origin(value):
 def submit(part, api):
     boundary = uuid4().hex
     before = (
+        f'--{boundary}\r\nContent-Disposition: form-data; name="maxOutputTokens"\r\n\r\n'
+        f'{MAX_OUTPUT_TOKENS}\r\n'
         f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{part.name}"\r\n'
         "Content-Type: audio/flac\r\n\r\n"
     ).encode("ascii")

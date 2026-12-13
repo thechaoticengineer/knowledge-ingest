@@ -9,6 +9,10 @@ namespace KnowledgeIngest.Api;
 public sealed class GeminiClient(HttpClient httpClient, IConfiguration configuration)
 {
     private const string InteractionsUrl = "https://generativelanguage.googleapis.com/v1beta/interactions";
+    private static readonly JsonSerializerOptions RequestJsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
     private const string Prompt = """
         Transcribe the audible speech in this recording from beginning to end. Preserve the spoken
         words and their original language. Mark unclear speech as [inaudible]. Do not summarize,
@@ -19,7 +23,7 @@ public sealed class GeminiClient(HttpClient httpClient, IConfiguration configura
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(configuration["GEMINI_API_KEY"]);
 
-    internal async Task<Interaction> SubmitAsync(GeminiMedia media, CancellationToken cancellationToken)
+    internal async Task<Interaction> SubmitAsync(GeminiMedia media, CancellationToken cancellationToken, int? maxOutputTokens)
     {
         var input = new Dictionary<string, object> { ["type"] = media.Type, ["uri"] = media.Uri };
         if (media.MimeType is { } mime)
@@ -34,6 +38,7 @@ public sealed class GeminiClient(HttpClient httpClient, IConfiguration configura
                 model = configuration["GEMINI_MODEL"] ?? "gemini-3.8-flash",
                 background = true,
                 store = true,
+                generation_config = maxOutputTokens is { } limit ? new { max_output_tokens = limit } : null,
                 input = new object[]
                 {
                     new { type = "text", text = Prompt },
@@ -54,7 +59,7 @@ public sealed class GeminiClient(HttpClient httpClient, IConfiguration configura
                         required = new[] { "text" }
                     }
                 }
-            })
+            }, options: RequestJsonOptions)
         };
 
         var interaction = await SendAsync(request, cancellationToken);
