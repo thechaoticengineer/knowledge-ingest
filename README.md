@@ -215,15 +215,29 @@ Times include upload. Word error rates use 6,772 reference words from Book I.
 | Setup | Time | Estimated Gemini cost | Result |
 | --- | ---: | ---: | --- |
 | Gemini 3.8 Flash, whole file | 2 min 36 s | $0.137 | 1.70% word error rate |
+| Gemini 3.8 Flash, three overlapping parts started together | 1 min 45 s | $0.190 | 1.62% word error rate on the merged transcript |
 | Gemini 3.8 Flash, three overlapping parts, two at a time | — | $0.188 | 1.76% word error rate on the merged transcript |
 | Gemini 3.5 Flash-Lite, three overlapping parts, two at a time | 5 min 55 s | $0.36 | Two incomplete parts and a gap of about 4 min 45 s in the completed part |
 
-The chunked Flash estimate uses the three completed transcriptions and one
-Flash-Lite overlap check. It applies the standard uncached input rate to their
-reported token usage. The parts added 678 input tokens and used 13,675 thinking
-tokens. The whole-file run used 342 thinking tokens. The merge removed 21 and 23
-duplicate words at the two joins. Matching exact overlaps alone yielded a
-2.10% word error rate.
+The three simultaneous Flash requests reached the local API in the same
+millisecond. All completed on the first attempt with a 20,000-token cap per
+part. Splitting took 2.36 s, transcription including uploads took 102.07 s,
+and merging took 0.62 s. Gemini reported 85,982 of 90,767 input tokens as
+cached. The measured time is for that warm-cache run. The table uses uncached
+rates, and the estimated cost at observed cache rates was $0.132.
+
+The merge removed 21 exact duplicate words at the first join. A Flash-Lite
+overlap check let it remove another 22 words at the second join. The merged
+transcript had 110 word errors in Book I, including 91 substitutions,
+15 deletions, and 4 insertions. The reference windows around 20:00 and 40:00
+matched 62 of 63 and 71 of 71 words respectively.
+
+The Flash estimate for two parts at a time uses the three completed
+transcriptions and one Flash-Lite overlap check. It applies the standard
+uncached input rate to their reported token usage. The parts added 678 input
+tokens and used 13,675 thinking tokens. The whole-file run used 342 thinking
+tokens. The merge removed 21 and 23 duplicate words at the two joins. Matching
+exact overlaps alone yielded a 2.10% word error rate.
 
 At the 10,000-token cap, parts 2 and 3 stopped after using 7,048 and 8,229
 thinking tokens respectively. Both finished when retried in parallel with
