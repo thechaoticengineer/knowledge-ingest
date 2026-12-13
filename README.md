@@ -165,6 +165,13 @@ job ID and finished transcript alongside its part. Running it again resumes
 jobs on the same API instance and skips finished transcripts. For a fresh
 comparison with the cap, split into a new directory.
 
+For Gemini models that reason, the output limit must cover both the
+transcript and the thinking tokens. A thinking-heavy run can exhaust the
+budget and return an incomplete transcript. Gemini reports the two token
+counts separately and charges both at the output rate.
+[Gemini token accounting](https://aistudio.google.com/docs/tokens) ·
+[Gemini pricing](https://aistudio.google.com/docs/pricing)
+
 `merge` writes `experiment/transcript.txt`. It removes exact word matches at
 each join. With `--ai`, Gemini 3.5 Flash-Lite confirms close matches using only
 the previous part's ending and the next part's beginning. When the overlap is
@@ -203,18 +210,31 @@ first 20-minute part, before the prototype could save a successful transcript.
 
 The test used the first 60 minutes of Wiktor Korzeniewski's reading of
 [*Pan Tadeusz*](https://wolnelektury.pl/katalog/lektura/pan-tadeusz/).
-Times include upload. The run compared both model and chunking choices together.
+Times include upload. Word error rates use 6,772 reference words from Book I.
 
 | Setup | Time | Estimated Gemini cost | Result |
 | --- | ---: | ---: | --- |
-| Gemini 3.8 Flash, whole file | 2 min 36 s | $0.14 | 1.7% word error rate over 6,772 reference words in Book I |
+| Gemini 3.8 Flash, whole file | 2 min 36 s | $0.137 | 1.70% word error rate |
+| Gemini 3.8 Flash, three overlapping parts, two at a time | 3 min 48 s | $0.269 | 1.76% word error rate after two retries and a merge |
 | Gemini 3.5 Flash-Lite, three overlapping parts, two at a time | 5 min 55 s | $0.36 | Two incomplete parts and a gap of about 4 min 45 s in the completed part |
 
+With Flash 3.8, the first chunked run took 2 min 15 s. At the 10,000-token cap,
+parts 2 and 3 stopped after using 7,048 and 8,229 thinking tokens respectively.
+Both finished when retried in parallel with a 20,000-token cap. The merge
+removed 21 and 23 duplicate words at the two joins. Removing exact matches
+alone yielded a 2.10% word error rate.
+
+The three parts added 678 input tokens on their first submissions. The higher
+cost came mainly from thinking tokens and retrying the two incomplete parts.
+The estimated total includes all five transcription requests, the cached input
+rate on the retries, and one Flash-Lite overlap check. The time sums the
+first run, parallel retries, and merge, excluding pauses between those stages.
+
 **Repeated text in the model's output can feed further repetition and turn
-into a loop.** In this run, before the per-part limit was added, one eight-word
-sequence appeared 88 times. Both incomplete jobs generated 65,521 output
-tokens each. The split audio matched the corresponding source samples and
-merging never started. The output cap bounds how many tokens a loop can
+into a loop.** In the original Flash-Lite run, before the per-part limit was
+added, one eight-word sequence appeared 88 times. Both incomplete jobs
+generated 65,521 output tokens each. The split audio matched the source samples
+and merging never started. The output cap bounds how many tokens a loop can
 consume. A completed status can still contain omissions.
 [Flash pricing](https://aistudio.google.com/docs/models/gemini-3.8-flash#pricing) ·
 [Flash-Lite pricing](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite#pricing)
