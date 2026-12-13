@@ -276,6 +276,21 @@ to 19,223 tokens. The 58-minute transcription completed in 4 min 4 s,
 including upload and file verification. This is one observation for each
 starting point.
 
+Three ten-minute clips were drawn within `15:00–45:00` and randomly assigned
+to the context variants. The overlaps between pairs were 0, 10, and 19
+seconds. All three used Gemini 3.8 Flash with its default thinking level and
+a 20,000-token output limit.
+
+| Clip | Context added to the transcription prompt | Thinking tokens | Cached tokens |
+| --- | --- | ---: | ---: |
+| `34:48–44:48` | None | 0 | 0 |
+| `15:17–25:17` | Polish-language audiobook in verse | 0 | 0 |
+| `24:58–34:58` | Polish-language audiobook in verse, plus *Pan Tadeusz* and Adam Mickiewicz | 0 | 0 |
+
+All three jobs completed on the first attempt. The baseline already used zero
+thinking tokens, leaving the effect of the context hints unresolved on these
+clips.
+
 Run the chunking tests with `python3 -B -m unittest discover -s tools`.
 
 ## Repository layout
