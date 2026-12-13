@@ -306,6 +306,23 @@ cache. The follow-up from the same start changed the context hint, endpoint,
 and cache state. The results leave the individual contribution of each
 change unresolved.
 
+A paired follow-up extended each clip to 22 minutes while preserving the start,
+prompt, and model settings. The first 20 minutes of decoded audio matched the
+previous clips sample for sample. All six requests in the paired comparison
+reported zero cached tokens and completed on the first attempt.
+
+| Context variant | 22-minute clip | Thinking tokens at 20 minutes | Thinking tokens at 22 minutes |
+| --- | --- | ---: | ---: |
+| Base prompt | `15:00–37:00` | 0 | 0 |
+| Polish-language audiobook in verse | `20:00–42:00` | 53 | 7,518 |
+| Polish-language audiobook in verse, plus *Pan Tadeusz* and Adam Mickiewicz | `25:00–47:00` | 0 | 0 |
+
+The earlier parallel run had 391 and 7,427 thinking tokens for the two
+20-minute-10-second parts and 6,213 for the exact 20-minute final part.
+The paired follow-up changes both the duration and the closing audio, with
+one observation per clip. The trigger for the higher thinking usage remains
+undetermined.
+
 Run the chunking tests with `python3 -B -m unittest discover -s tools`.
 
 ## Repository layout
