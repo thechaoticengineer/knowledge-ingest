@@ -161,11 +161,14 @@ python3 tools/transcribe_chunks.py merge experiment --ai
 ```
 
 The first part covers `00:00–20:10`, the next covers `20:00–40:10`, and the pattern
-continues until the recording ends. The `split` command extracts lossless FLAC
-audio. `transcribe` caps each new part at **10,000 output tokens** and saves each
-job ID and finished transcript alongside its part. Running it again resumes
-jobs on the same API instance and skips finished transcripts. For a fresh
-comparison with the cap, split into a new directory.
+continues until the audio ends. The `split` command extracts the first audio
+track to a temporary FLAC so the part times start at the first audio sample.
+`transcribe` caps each new part at **10,000 output tokens** and saves each job
+ID and finished transcript alongside its part. Running it again resumes jobs
+on the same API instance and skips finished transcripts. Run it with
+`--retry-failed` to submit saved jobs that are already failed, cancelled,
+or missing, including jobs lost after an API restart. For a fresh comparison
+with the cap, split into a new directory.
 
 For Gemini models that reason, the output limit must cover both the
 transcript and the thinking tokens. A thinking-heavy run can exhaust the

@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+import unicodedata
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
@@ -30,6 +31,10 @@ DEFAULT_API = "http://127.0.0.1:8080"
 DEFAULT_MERGE_MODEL = "gemini-3.5-flash-lite"
 WORD = re.compile(r"\w+(?:['’-]\w+)*")
 JOB_ID = re.compile(r"[0-9a-f]{32}")
+
+
+class MissingJobError(ValueError):
+    pass
 
 
 def duration_of(recording):
@@ -60,25 +65,28 @@ def chunk_ranges(duration):
 
 
 def split(recording, directory):
-    duration = duration_of(recording)
     directory.mkdir(parents=True, exist_ok=True)
     if any(directory.iterdir()):
         raise ValueError("Choose an empty directory for the split files.")
     # Publish only finished clips. The manifest distinguishes a complete split from a partial one.
     names = []
-    for index, (start, end) in enumerate(chunk_ranges(duration), 1):
-        name = f"part-{index:04}.flac"
-        partial = directory / f"part-{index:04}.partial.flac"
-        try:
+    with tempfile.TemporaryDirectory(prefix=".split-", dir=directory) as work:
+        audio = Path(work) / "audio.flac"
+        subprocess.run([
+            "ffmpeg", "-nostdin", "-v", "error", "-i", str(recording),
+            "-map", "0:a:0", "-af", "asetpts=N/SR/TB", "-c:a", "flac", str(audio),
+        ], check=True)
+        duration = duration_of(audio)
+        for index, (start, end) in enumerate(chunk_ranges(duration), 1):
+            name = f"part-{index:04}.flac"
+            partial = Path(work) / name
             subprocess.run([
-                "ffmpeg", "-nostdin", "-v", "error", "-ss", str(start), "-i", str(recording),
+                "ffmpeg", "-nostdin", "-v", "error", "-ss", str(start), "-i", str(audio),
                 "-t", str(end - start), "-map", "0:a:0", "-c:a", "flac", str(partial),
             ], check=True)
-            partial.rename(directory / name)
-        finally:
-            partial.unlink(missing_ok=True)
-        names.append(name)
-        print(f"{name} · {start}–{end} s", flush=True)
+            os.link(partial, directory / name)
+            names.append(name)
+            print(f"{name} · {start}–{end} s", flush=True)
     write_new(directory / "parts.json", json.dumps(names) + "\n")
 
 
@@ -89,14 +97,17 @@ def parts(directory):
     return [directory / name for name in names]
 
 
-def write_new(destination, content):
-    # Link the complete temporary file so an existing destination always wins.
+def write_new(destination, content, *, replace=False):
     file = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=destination.parent, delete=False)
     temporary = Path(file.name)
     try:
         with file:
             file.write(content)
-        os.link(temporary, destination)
+        if replace:
+            temporary.replace(destination)
+        else:
+            # Link the complete temporary file so an existing destination always wins.
+            os.link(temporary, destination)
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -141,7 +152,10 @@ def status(api, job_id):
     opener = build_opener(ProxyHandler({}))
     try:
         with opener.open(f"{api.scheme}://{api.netloc}/transcriptions/{job_id}", timeout=40) as response:
-            return json.load(response)
+            result = json.load(response)
+            if not isinstance(result, dict):
+                raise ValueError("The API returned an invalid job status.")
+            return result
     except HTTPError as error:
         with error:
             if error.code == 429:
@@ -149,30 +163,42 @@ def status(api, job_id):
                 raise ValueError(f"API rate limited this job. Retry after {retry} seconds." if retry.isdecimal()
                                  else "API rate limited this job. Retry the transcribe command later.") from error
             details = json.load(error)
-            raise ValueError(details.get("error") or f"Status check returned HTTP {error.code}.") from error
+            message = details.get("error") or f"Status check returned HTTP {error.code}."
+            if error.code == 404 and details.get("errorCode") in {"transcription_not_found", "gemini_job_not_found"}:
+                raise MissingJobError(f"{message} Run with --retry-failed to submit this part again.") from error
+            raise ValueError(message) from error
 
 
-def transcribe_part(part, api):
+def transcribe_part(part, api, *, retry_failed=False):
     transcript = part.with_suffix(".txt")
     if transcript.exists():
         return f"{part.name} · transcript already exists"
     receipt = part.with_suffix(".job")
-    if receipt.exists():
+    has_receipt = receipt.exists()
+    result = None
+    if has_receipt:
         job_id = receipt.read_text(encoding="ascii").strip()
         if not JOB_ID.fullmatch(job_id):
             raise ValueError("The saved job ID is invalid.")
-        result = status(api, job_id)
-    else:
+        try:
+            result = status(api, job_id)
+        except MissingJobError:
+            if not retry_failed:
+                raise
+    if result is None or (retry_failed and result.get("status") in {"failed", "cancelled"}):
         result = submit(part, api)
         job_id = result.get("id", "")
         if not JOB_ID.fullmatch(job_id):
             raise ValueError("The API returned no usable job ID.")
-        write_new(receipt, job_id + "\n")
+        write_new(receipt, job_id + "\n", replace=has_receipt)
     while result.get("status") == "processing":
         time.sleep(5)
         result = status(api, job_id)
     if result.get("status") != "completed":
-        raise ValueError(result.get("error") or f"Unexpected job state {result.get('status')}.")
+        message = result.get("error") or f"Unexpected job state {result.get('status')}."
+        if result.get("status") in {"failed", "cancelled"}:
+            message += " Run with --retry-failed to submit this part again."
+        raise ValueError(message)
     text = (result.get("transcript") or {}).get("text", "")
     if not text.strip():
         raise ValueError("The API returned an empty transcript.")
@@ -180,11 +206,14 @@ def transcribe_part(part, api):
     return f"{part.name} · transcript complete"
 
 
-def transcribe(directory, api, parallel):
+def transcribe(directory, api, parallel, *, retry_failed=False):
     with (directory / ".transcribe.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         with ThreadPoolExecutor(max_workers=parallel) as pool:
-            futures = {pool.submit(transcribe_part, part, api): part for part in parts(directory)}
+            futures = {
+                pool.submit(transcribe_part, part, api, retry_failed=retry_failed): part
+                for part in parts(directory)
+            }
             errors = []
             for future in as_completed(futures):
                 try:
@@ -266,9 +295,21 @@ def similar_overlap(left_words, right_words):
     return best[1]
 
 
+def closes_open_quote(text, mark):
+    if mark in "'’":
+        text = re.sub(r"(?<=\w)['’](?=\w)", "", text)
+    openers = {"’": "‘‚", "”": "“„", "“": "„", "»": "«", "›": "‹"}.get(mark)
+    if openers:
+        return max(text.rfind(opener) for opener in openers) > text.rfind(mark)
+    if mark == '"':
+        return text.count(mark) % 2 == 1
+    return mark == "'" and text.lstrip().startswith(mark) and text.count(mark) % 2 == 1
+
+
 def trim_duplicate_prefix(left, right, confirm_candidate=None):
     right_matches = list(WORD.finditer(right))
-    left_words = [match.group().casefold() for match in WORD.finditer(left)][-SEAM_WORDS:]
+    left_matches = list(WORD.finditer(left))[-SEAM_WORDS:]
+    left_words = [match.group().casefold() for match in left_matches]
     right_words = [match.group().casefold() for match in right_matches[:SEAM_WORDS]]
     max_overlap = min(len(left_words), len(right_words))
     count = next((size for size in range(max_overlap, 3, -1) if left_words[-size:] == right_words[:size]), 0)
@@ -278,9 +319,65 @@ def trim_duplicate_prefix(left, right, confirm_candidate=None):
                 count = candidate
         except (OSError, ValueError):
             print("AI overlap check unavailable. Preserving both excerpts.", flush=True)
-    if count == len(right_matches) and count:
+    if not count:
+        return right, 0
+    if count == len(right_matches):
         return "", count
-    return right[right_matches[count].start():] if count else right, count
+    word_end = right_matches[count - 1].end()
+    repeated = right[:word_end]
+    duplicate_end = word_end
+    start = right_matches[count].start()
+    gap = right[duplicate_end:start]
+    left_ending = left[left_matches[-1].end():].rstrip()
+    # Strip punctuation already present at the end of the repeated excerpt.
+    if left_ending and gap.startswith(left_ending):
+        remainder = gap[len(left_ending):]
+        if not remainder.startswith(left_ending[-1]):
+            duplicate_end += len(left_ending)
+            gap = remainder
+    for index, mark in enumerate(gap):
+        category = unicodedata.category(mark)
+        offset = duplicate_end + index
+        before = right[word_end:offset]
+        stripped = before.rstrip()
+        padding = before[len(stripped):]
+        after = gap[index + 1:]
+        if category == "Pd":
+            # An interruption dash can be part of the closing punctuation.
+            quote = re.match(r"(\s*)([\"'‘’“”«»‹›])+\s", after)
+            if quote and ((not padding and not quote[1]) or closes_open_quote(repeated, quote[2])):
+                continue
+        if category in {"Ps", "Pd"} or mark in "¿¡<−":
+            return right[offset:], count
+        if mark in "*`" and (padding or not after.lstrip(mark)):
+            return right[offset:], count
+        if mark in "+~≈" and right[start].isdecimal() and (padding or not after[:1].isspace()):
+            return right[offset:], count
+        if category == "Sc":
+            # A currency symbol can follow the last repeated number, with optional spacing.
+            if not (right[word_end - 1].isdecimal() and not before.strip() and not right[start].isdecimal()):
+                return right[offset:], count
+        if offset + 1 == start and mark in ".#@" and (padding or (mark == "." and right[start].isdecimal())):
+            return right[offset:], count
+        if mark == "…" or gap.startswith("...", index):
+            after = gap[index + (1 if mark == "…" else 3):]
+            if "\n" in padding or (padding and (not after or stripped.endswith((".", "!", "?")))):
+                return right[duplicate_end + index:], count
+        if category in {"Pi", "Pf"} or mark in "\"'":
+            # Several languages use the same mark for opening and closing quotes.
+            starts_line = "\n" in padding
+            if not starts_line and closes_open_quote(repeated, mark):
+                continue
+            if after and not starts_line:
+                following = after[0]
+                following_category = unicodedata.category(following)
+                closing_punctuation = (following in ",.:;!?" and not after.startswith("...")) or following_category == "Pe"
+                if not padding and (closing_punctuation or following_category == "Pd"):
+                    continue
+                if following.isspace() and (category == "Pf" or not padding):
+                    continue
+            return right[duplicate_end + index:], count
+    return right[start:], count
 
 
 def merge_key():
@@ -330,6 +427,9 @@ def main():
     transcribe_command.add_argument("directory", type=Path)
     transcribe_command.add_argument("--parallel", type=int, default=2)
     transcribe_command.add_argument("--api", default=DEFAULT_API)
+    transcribe_command.add_argument(
+        "--retry-failed", action="store_true", help="Submit missing, failed, or cancelled jobs again",
+    )
     local_command = commands.add_parser("transcribe-local", help="Transcribe a recording with local Whisper via Voxtype")
     local_command.add_argument("recording", type=Path)
     local_command.add_argument("output", type=Path)
@@ -348,7 +448,7 @@ def main():
         elif args.command == "transcribe":
             if args.parallel < 1:
                 raise ValueError("--parallel must be at least one.")
-            transcribe(args.directory, api_origin(args.api), args.parallel)
+            transcribe(args.directory, api_origin(args.api), args.parallel, retry_failed=args.retry_failed)
         elif args.command == "transcribe-local":
             if args.threads is not None and args.threads < 1:
                 raise ValueError("--threads must be at least one.")
