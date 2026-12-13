@@ -193,7 +193,8 @@ consume. A completed status can still contain omissions.
 
 A rerun of the first part with the cap completed in 36 seconds and used
 6,333 output tokens. It had a 59.0% word error rate over the 2,747 reference
-words in the fully recorded verses.
+words in the fully recorded verses. The response repeated the same
+148-word passage five times, despite Gemini reporting the job as complete.
 
 Run the chunking tests with `python3 -B -m unittest discover -s tools`.
 
