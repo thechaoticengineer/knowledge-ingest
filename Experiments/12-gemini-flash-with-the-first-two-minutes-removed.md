@@ -20,3 +20,7 @@ Both runs reported zero cached tokens and completed. The cut was verified
 by SHA-256 after upload. The 58-minute transcript had 2.08% word error rate
 over 6,593 reference words from the included part of Book I. This comparison
 has one observation for each starting point.
+
+On the same 6,580 reference words after the cut, the full-hour transcript
+made 113 word errors (1.72%) and the trimmed transcript made 137 (2.08%).
+[Matched quality comparison](18-thinking-tokens-and-word-accuracy.md#common-section-of-the-full-and-trimmed-recordings)
