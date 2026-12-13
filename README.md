@@ -141,6 +141,8 @@ verbatim accuracy and coverage, especially for longer videos.
 
 ## Chunked transcription experiment
 
+See [Experiments](Experiments/) for individual test records and results.
+
 The experiment uses Python and FFmpeg. To test Flash-Lite, run a separate API
 instance with the model set explicitly.
 
