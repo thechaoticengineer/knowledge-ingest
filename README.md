@@ -337,9 +337,16 @@ cached tokens.
 The earlier `42:00` cut with the same prompt used 7,518 thinking tokens.
 Across the four cut points the measured counts were 0, 7,518, 0, and 7,542.
 
-A repeat of the byte-identical `20:00–42:03` clip with the base prompt
-used 7,417 thinking tokens, compared with 7,542 with the Polish audiobook-in-verse
-hint. Both requests reported zero cached tokens.
+Three prompts were tested on the byte-identical `20:00–42:03` clip.
+All requests completed and reported zero cached tokens.
+
+| Context added to the transcription prompt | Thinking tokens |
+| --- | ---: |
+| None | 7,417 |
+| Polish-language audiobook in verse | 7,542 |
+| Polish-language audiobook in verse, plus *Pan Tadeusz* and Adam Mickiewicz | 46 |
+
+This is one observation per prompt on the same audio.
 
 Run the chunking tests with `python3 -B -m unittest discover -s tools`.
 
