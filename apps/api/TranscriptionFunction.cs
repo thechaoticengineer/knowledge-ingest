@@ -5,6 +5,7 @@ using Google.Cloud.Functions.Framework;
 using Google.Cloud.Functions.Hosting;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -31,14 +32,20 @@ public sealed class Startup : FunctionsStartup
         services.AddSingleton<ConcurrentDictionary<Guid, TranscriptionJob>>();
         services.AddHttpClient<GeminiClient>(client => client.Timeout = TimeSpan.FromSeconds(30))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        services.AddHttpClient<GeminiFilesClient>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .RemoveAllLoggers()
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
     }
 }
 
 [FunctionsStartup(typeof(Startup))]
 public sealed class TranscriptionFunction(
-    GeminiClient gemini, ConcurrentDictionary<Guid, TranscriptionJob> jobs, ILogger<TranscriptionFunction> logger) : IHttpFunction
+    GeminiClient gemini, GeminiFilesClient files, ConcurrentDictionary<Guid, TranscriptionJob> jobs,
+    ILogger<TranscriptionFunction> logger) : IHttpFunction
 {
     private const string TranscriptionsPath = "/transcriptions";
+    private const long MaxMediaBytes = 2_000_000_000;
+    private const long MaxUploadBodyBytes = MaxMediaBytes + 64 * 1024;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly Failure NotFound = new("transcription_not_found", "Transcription not found.");
     private static readonly Failure BillingRequired = new("gemini_billing_required", "Check the Gemini project's billing status and prepaid balance.");
@@ -84,10 +91,17 @@ public sealed class TranscriptionFunction(
 
     private async Task SubmitAsync(HttpContext context)
     {
+        if (context.Request.HasFormContentType
+            && context.Request.ContentType!.StartsWith("multipart/form-data", StringComparison.OrdinalIgnoreCase))
+        {
+            await SubmitFileAsync(context);
+            return;
+        }
+
         if (!context.Request.HasJsonContentType())
         {
             await ErrorAsync(context, StatusCodes.Status415UnsupportedMediaType,
-                new("unsupported_media_type", "Send an application/json body."));
+                new("unsupported_media_type", "Send JSON for a link or multipart/form-data with a media file."));
             return;
         }
 
@@ -103,27 +117,109 @@ public sealed class TranscriptionFunction(
             return;
         }
 
-        var source = submission?.Source?.Type == "youtube" ? YouTubeSource.Parse(submission.Source.Url) : null;
-        if (source is null)
+        var input = submission?.Source;
+        if (input?.Type == "youtube" && YouTubeSource.Parse(input.Url) is { } youtube)
         {
-            await ErrorAsync(context, StatusCodes.Status400BadRequest,
-                new("invalid_source", "Provide a YouTube watch, share, or Shorts URL in source.url and set source.type to youtube."));
+            await WithGeminiAsync(context, () => StartJobAsync(context, youtube, new("video", youtube.Url!)));
+            return;
+        }
+        if (input?.Type == "url" && MediaFormat.ParseMediaUrl(input.Url) is { } url)
+        {
+            var format = MediaFormat.FromPath(url.AbsolutePath);
+            if (format is null)
+            {
+                await UnsupportedFormatAsync(context);
+                return;
+            }
+            var link = new TranscriptionSource("url", Url: url.AbsoluteUri);
+            await WithGeminiAsync(context, () => StartJobAsync(context, link, new(format.Type, url.AbsoluteUri, format.MimeType)));
+            return;
+        }
+
+        await ErrorAsync(context, StatusCodes.Status400BadRequest,
+            new("invalid_source", "Provide a public YouTube URL or a direct HTTPS link to a media file."));
+    }
+
+    private async Task SubmitFileAsync(HttpContext context)
+    {
+        var request = context.Request;
+        if (request.ContentLength > MaxUploadBodyBytes)
+        {
+            await UploadTooLargeAsync(context);
+            return;
+        }
+        if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } requestLimit)
+            requestLimit.MaxRequestBodySize = MaxUploadBodyBytes;
+        context.Features.Set<IFormFeature>(new FormFeature(request, new FormOptions
+        {
+            MultipartBodyLengthLimit = MaxUploadBodyBytes,
+            ValueCountLimit = 1
+        }));
+
+        IFormCollection form;
+        try
+        {
+            form = await request.ReadFormAsync(context.RequestAborted);
+        }
+        catch (BadHttpRequestException exception) when (exception.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            await UploadTooLargeAsync(context);
+            return;
+        }
+        catch (InvalidDataException)
+        {
+            await InvalidUploadAsync(context);
+            return;
+        }
+        if (form.Files.Count != 1 || form.Files[0] is not { Name: "file", Length: > 0 } file || form.Count != 0)
+        {
+            await InvalidUploadAsync(context);
+            return;
+        }
+        if (file.Length > MaxMediaBytes)
+        {
+            await UploadTooLargeAsync(context);
+            return;
+        }
+
+        var fileName = Path.GetFileName(file.FileName.Replace('\\', '/'));
+        var format = MediaFormat.FromPath(fileName);
+        if (format is null)
+        {
+            await UnsupportedFormatAsync(context);
             return;
         }
 
         await WithGeminiAsync(context, async () =>
         {
-            var interaction = await gemini.SubmitAsync(source.Url, context.RequestAborted);
-            var id = Guid.NewGuid();
-            var job = new TranscriptionJob(source, interaction.Id!);
-            var result = Describe(id, job, interaction);
-            jobs[id] = job;
-
-            context.Response.StatusCode = StatusCodes.Status202Accepted;
-            context.Response.Headers.Location = $"{TranscriptionsPath}/{result.Id}";
-            await context.Response.WriteAsJsonAsync(result, context.RequestAborted);
+            await using var stream = file.OpenReadStream();
+            var uploaded = await files.UploadAsync(stream, file.Length, format.MimeType, context.RequestAborted);
+            await StartJobAsync(context, new("file", FileName: fileName), new(format.Type, uploaded, format.MimeType));
         });
     }
+
+    private async Task StartJobAsync(HttpContext context, TranscriptionSource source, GeminiMedia media)
+    {
+        var interaction = await gemini.SubmitAsync(media, context.RequestAborted);
+        var id = Guid.NewGuid();
+        var job = new TranscriptionJob(source, interaction.Id!);
+        var result = Describe(id, job, interaction);
+        jobs[id] = job;
+
+        context.Response.StatusCode = StatusCodes.Status202Accepted;
+        context.Response.Headers.Location = $"{TranscriptionsPath}/{result.Id}";
+        await context.Response.WriteAsJsonAsync(result, context.RequestAborted);
+    }
+
+    private static Task InvalidUploadAsync(HttpContext context) =>
+        ErrorAsync(context, StatusCodes.Status400BadRequest, new("invalid_upload", "Choose one non-empty media file."));
+
+    private static Task UnsupportedFormatAsync(HttpContext context) =>
+        ErrorAsync(context, StatusCodes.Status415UnsupportedMediaType,
+            new("unsupported_media_format", "Choose an MP3, M4A, WAV, FLAC, MP4, MOV, or WebM file."));
+
+    private static Task UploadTooLargeAsync(HttpContext context) =>
+        ErrorAsync(context, StatusCodes.Status413PayloadTooLarge, new("media_too_large", "The file exceeds the 2 GB upload limit."));
 
     private async Task GetAsync(HttpContext context, Guid id)
     {
@@ -157,6 +253,11 @@ public sealed class TranscriptionFunction(
         {
             await ProviderErrorAsync(context, StatusCodes.Status504GatewayTimeout, Timeout);
         }
+        catch (GeminiFileProcessingException)
+        {
+            await ProviderErrorAsync(context, StatusCodes.Status422UnprocessableEntity,
+                new("media_processing_failed", "Gemini could not prepare the uploaded recording."));
+        }
         catch (GeminiHttpException exception)
         {
             (int status, Failure failure) = exception.StatusCode switch
@@ -168,7 +269,7 @@ public sealed class TranscriptionFunction(
                 HttpStatusCode.NotFound when HttpMethods.IsGet(context.Request.Method) => (StatusCodes.Status404NotFound,
                     new("gemini_job_not_found", "Gemini no longer has this transcription job.")),
                 HttpStatusCode.BadRequest or HttpStatusCode.NotFound => (StatusCodes.Status502BadGateway,
-                    new("gemini_request_rejected", "Gemini declined the request. Check the video and the configured model.")),
+                    new("gemini_request_rejected", "Gemini declined the request. Check the recording and the configured model.")),
                 _ => (StatusCodes.Status502BadGateway, new("gemini_upstream_error", "Gemini returned an unexpected HTTP status."))
             };
 
@@ -224,7 +325,7 @@ public sealed class TranscriptionFunction(
         };
     }
 
-    private static TranscriptionResponse DescribeCompleted(string jobId, YouTubeSource source, GeminiClient.Step[]? steps)
+    private static TranscriptionResponse DescribeCompleted(string jobId, TranscriptionSource source, GeminiClient.Step[]? steps)
     {
         var content = steps?.LastOrDefault(step => step.Type == "model_output")?.Content;
         var output = string.Concat(content?.Where(part => part.Type == "text").Select(part => part.Text) ?? []);
@@ -256,10 +357,10 @@ public sealed class TranscriptionFunction(
             }
         }
 
-        return new("gemini_transcription_failed", "Gemini could not transcribe this video.");
+        return new("gemini_transcription_failed", "Gemini could not transcribe this recording.");
     }
 
-    private static TranscriptionResponse Failed(string jobId, YouTubeSource source, Failure failure) =>
+    private static TranscriptionResponse Failed(string jobId, TranscriptionSource source, Failure failure) =>
         new(jobId, "failed", source, Error: failure.Error, ErrorCode: failure.ErrorCode);
 
     private Task ProviderErrorAsync(HttpContext context, int statusCode, Failure failure, HttpStatusCode? providerStatus = null)
@@ -282,8 +383,8 @@ public sealed class TranscriptionFunction(
     private sealed record Failure(string ErrorCode, string Error);
     private sealed record TokenUsage(long? InputTokens, long? OutputTokens, long? ThinkingTokens, long? CachedInputTokens);
     private sealed record TranscriptionResponse(
-        string Id, string Status, YouTubeSource Source, Transcript? Transcript = null, string? Error = null,
+        string Id, string Status, TranscriptionSource Source, Transcript? Transcript = null, string? Error = null,
         string? Model = null, string? ServiceTier = null, TokenUsage? Usage = null, string? ErrorCode = null);
 }
 
-public sealed record TranscriptionJob(YouTubeSource Source, string InteractionId);
+public sealed record TranscriptionJob(TranscriptionSource Source, string InteractionId);

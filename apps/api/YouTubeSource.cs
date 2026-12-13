@@ -3,13 +3,11 @@ using Microsoft.AspNetCore.WebUtilities;
 
 namespace KnowledgeIngest.Api;
 
-public sealed record YouTubeSource(string VideoId, string Url)
+internal static class YouTubeSource
 {
     private static readonly Regex VideoIdPattern = new(@"\A[A-Za-z0-9_-]{11}\z");
 
-    public string Type => "youtube";
-
-    internal static YouTubeSource? Parse(string? input)
+    internal static TranscriptionSource? Parse(string? input)
     {
         if (!Uri.TryCreate(input, UriKind.Absolute, out var url)
             || url.Scheme is not ("http" or "https")
@@ -38,7 +36,7 @@ public sealed record YouTubeSource(string VideoId, string Url)
         }
 
         return videoId is not null && VideoIdPattern.IsMatch(videoId)
-            ? new(videoId, $"https://www.youtube.com/watch?v={videoId}")
+            ? new("youtube", VideoId: videoId, Url: $"https://www.youtube.com/watch?v={videoId}")
             : null;
     }
 }
