@@ -259,6 +259,15 @@ A rerun of the first part with the cap completed in 36 seconds and used
 words in the fully recorded verses. The response repeated the same
 148-word passage five times, despite Gemini reporting the job as complete.
 
+In a separate Flash 3.8 test, the uploaded audio for the middle part
+(`20:00–40:10`) was verified by checksum. With `thinking_summaries: "auto"`,
+Gemini returned 19 summary blocks and reported 6,797 thinking tokens. The
+summary first describes identifying *Pan Tadeusz* and locating the clip's
+opening verses in the Judge's speech about manners. Later blocks follow the verses,
+characters, and dialogue through the entire part. The token total covers the
+whole request, so the cost of locating the opening remains unknown.
+[Gemini thought summaries](https://aistudio.google.com/docs/thinking#summaries)
+
 Run the chunking tests with `python3 -B -m unittest discover -s tools`.
 
 ## Repository layout
