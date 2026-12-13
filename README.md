@@ -22,8 +22,9 @@ Building it also requires CMake and a C++ compiler.
 
 Open **Knowledge Ingest** from the app launcher, paste a YouTube URL, and choose
 **Transcribe**. You can read, select, or copy text when the transcript appears.
-The window checks the status while active. If a check fails, **Check again**
-queries the same job. Closing the window ends access to the current job in the app.
+The window checks the status even when another app has focus. Checks pause while
+the window is hidden or minimized. If a check fails, **Check again** queries the
+same job. Closing the window ends access to the current job in the app.
 
 | Shortcut | Action |
 | --- | --- |

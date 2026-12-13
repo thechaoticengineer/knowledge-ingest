@@ -15,6 +15,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
+#include <QWindow>
 #include <QtTest>
 
 #include "backend.h"
@@ -234,21 +235,34 @@ private slots:
         const auto processing = jobResponse("\"status\":\"processing\",\"source\":{\"url\":\"https://www.youtube.com/watch?v=jNQXAC9IVRw\"}");
         api.replies = {{202, processing}, {200, processing},
                        {200, jobResponse(R"("status":"completed","transcript":{"text":"Line 1\nLine <2> ","language":"pl"})")}};
-        Backend backend(api.url(), 20);
-        backend.setPollingActive(false);
+        Backend backend(api.url(), 80);
+        QWindow transcriptionWindow;
+        backend.followWindowVisibility(transcriptionWindow);
 
         backend.submit("   https://youtu.be/jNQXAC9IVRw  ");
         QCOMPARE(backend.status(), "submitting");
         backend.submit("https://youtu.be/another-job");
         QTRY_COMPARE(backend.status(), "processing");
-        QTest::qWait(80);
+        QTest::qWait(150);
         QCOMPARE(api.requests.size(), 1);
         QCOMPARE(api.requests.first().line, "POST /transcriptions HTTP/1.1");
         const auto source = QJsonDocument::fromJson(api.requests.first().body).object().value("source").toObject();
         QCOMPARE(source.value("type").toString(), "youtube");
         QCOMPARE(source.value("url").toString(), "https://youtu.be/jNQXAC9IVRw");
 
-        backend.setPollingActive(true);
+        transcriptionWindow.showMinimized();
+        QCOMPARE(transcriptionWindow.visibility(), QWindow::Minimized);
+        QTest::qWait(150);
+        QCOMPARE(api.requests.size(), 1);
+
+        transcriptionWindow.showNormal();
+        QWindow foregroundWindow;
+        foregroundWindow.show();
+        foregroundWindow.requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(&foregroundWindow));
+        QCOMPARE(transcriptionWindow.visibility(), QWindow::Windowed);
+        QVERIFY(!transcriptionWindow.isActive());
+        QCOMPARE(backend.status(), "processing");
         QTRY_COMPARE(backend.status(), "completed");
         QCOMPARE(api.requests.size(), 3);
         for (const auto &request : api.requests.sliced(1))

@@ -51,10 +51,7 @@ int main(int argc, char *argv[]) {
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     if (!window)
         return 1;
-    QObject::connect(window, &QQuickWindow::activeChanged, &backend, [&backend, window] {
-        backend.setPollingActive(window->isActive());
-    });
-    backend.setPollingActive(window->isActive());
+    backend.followWindowVisibility(*window);
 
     // `omarchy agent look app` runs the app offscreen with these set, to see
     // the window without a display: size it to OMARCHY_LOOK_SIZE when given,

@@ -9,6 +9,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QRegularExpression>
+#include <QWindow>
 
 namespace {
 
@@ -99,12 +100,16 @@ void Backend::submit(const QString &url) {
     emit changed();
 }
 
-void Backend::setPollingActive(bool active) {
-    m_pollingActive = active;
-    if (active)
-        schedulePoll();
-    else
-        m_poll.stop();
+void Backend::followWindowVisibility(QWindow &window) {
+    const auto updatePolling = [this](QWindow::Visibility visibility) {
+        m_pollingEnabled = visibility != QWindow::Hidden && visibility != QWindow::Minimized;
+        if (m_pollingEnabled)
+            schedulePoll();
+        else
+            m_poll.stop();
+    };
+    connect(&window, &QWindow::visibilityChanged, this, updatePolling);
+    updatePolling(window.visibility());
 }
 
 void Backend::retryStatus() {
@@ -136,7 +141,7 @@ void Backend::poll() {
 }
 
 void Backend::schedulePoll() {
-    if (m_pollingActive && m_status == "processing" && !m_pollInFlight && !canRetry() && !m_poll.isActive())
+    if (m_pollingEnabled && m_status == "processing" && !m_pollInFlight && !canRetry() && !m_poll.isActive())
         m_poll.start();
 }
 

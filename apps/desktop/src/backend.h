@@ -7,6 +7,7 @@
 
 class QJsonObject;
 class QNetworkReply;
+class QWindow;
 
 class Backend : public QObject {
     Q_OBJECT
@@ -32,7 +33,7 @@ public:
     bool canRetry() const { return m_status == "processing" && m_problem != Problem::None; }
     bool copied() const { return m_copied; }
 
-    void setPollingActive(bool active);
+    void followWindowVisibility(QWindow &window);
     Q_INVOKABLE void submit(const QString &url);
     Q_INVOKABLE void retryStatus();
     Q_INVOKABLE void copyTranscript();
@@ -58,7 +59,7 @@ private:
     QString m_error;
     QString m_errorCode;
     Problem m_problem = Problem::None;
-    bool m_pollingActive = true;
+    bool m_pollingEnabled = true;
     bool m_pollInFlight = false;
     bool m_copied = false;
     QNetworkAccessManager m_network;
