@@ -59,11 +59,8 @@ QString Backend::error() const {
             {"gemini_empty_transcript", QT_TR_NOOP("Gemini returned no transcript.")},
             {"gemini_transcription_failed", QT_TR_NOOP("Gemini could not transcribe this video.")},
         };
-        if (const char *source = messages.value(m_errorCode)) {
-            const QString translated = QCoreApplication::translate("Backend", source);
-            if (m_error.isEmpty() || translated != QString::fromUtf8(source))
-                return translated;
-        }
+        if (const char *source = messages.value(m_errorCode))
+            return QCoreApplication::translate("Backend", source);
     }
     if (!m_error.isEmpty())
         return m_error;

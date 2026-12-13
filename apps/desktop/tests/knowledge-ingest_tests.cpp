@@ -310,7 +310,7 @@ private slots:
         QTRY_COMPARE(backend.status(), "failed");
         QCOMPARE(backend.error(), "Podaj publiczny adres URL z YouTube.");
         QVERIFY(write(languageFile, "en\n"));
-        QTRY_COMPARE(backend.error(), "Invalid YouTube link.");
+        QTRY_COMPARE(backend.error(), "Provide a public YouTube URL.");
 
         QVERIFY(write(languageFile, "pl\n"));
         QTRY_COMPARE(translator.language(), "pl");
