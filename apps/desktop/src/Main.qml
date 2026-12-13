@@ -314,6 +314,8 @@ ApplicationWindow {
         id: help
         objectName: "help"
         anchors.centerIn: Overlay.overlay
+        width: Math.min(implicitWidth, win.width - 48)
+        height: Math.min(implicitHeight, win.height - 48)
         modal: true
         focus: true
         padding: 24
@@ -324,34 +326,53 @@ ApplicationWindow {
             radius: theme.radius
         }
 
-        ColumnLayout {
-            spacing: 10
-            LayoutMirroring.enabled: win.rightToLeft
-            LayoutMirroring.childrenInherit: true
+        contentItem: ScrollView {
+            id: shortcutScroll
+            implicitWidth: shortcutContents.implicitWidth
+            implicitHeight: shortcutContents.implicitHeight
+            contentWidth: availableWidth
+            contentHeight: shortcutContents.implicitHeight
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
-            Label {
-                text: qsTr("Keyboard shortcuts")
-                font.weight: Font.DemiBold
-                font.pixelSize: theme.textSize + 6
-            }
+            ColumnLayout {
+                id: shortcutContents
+                width: shortcutScroll.availableWidth
+                spacing: 10
+                LayoutMirroring.enabled: win.rightToLeft
+                LayoutMirroring.childrenInherit: true
 
-            Repeater {
-                model: [
-                    { keys: "Ctrl+Enter", action: qsTr("Start transcription") },
-                    { keys: "Ctrl+Shift+C", action: qsTr("Copy transcript") },
-                    { keys: "F1 / Ctrl+?", action: qsTr("Show or hide shortcuts") },
-                    { keys: "Ctrl+Q / Ctrl+W", action: qsTr("Close the window") }
-                ]
-                delegate: RowLayout {
-                    required property var modelData
-                    spacing: 24
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Keyboard shortcuts")
+                    font.weight: Font.DemiBold
+                    font.pixelSize: theme.textSize + 6
+                    wrapMode: Text.Wrap
+                }
 
-                    Label {
-                        Layout.preferredWidth: 128
-                        text: modelData.keys
-                        color: theme.accent
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 2
+                    columnSpacing: 20
+                    rowSpacing: 8
+
+                    Repeater {
+                        model: [
+                            "Ctrl+Enter", qsTr("Start transcription"),
+                            "Ctrl+Shift+C", qsTr("Copy transcript"),
+                            "F1 / Ctrl+?", qsTr("Show or hide shortcuts"),
+                            "Ctrl+Q / Ctrl+W", qsTr("Close the window")
+                        ]
+                        delegate: Label {
+                            required property int index
+                            required property string modelData
+                            objectName: "shortcutLabel" + index
+                            Layout.fillWidth: index % 2 === 1
+                            Layout.alignment: Qt.AlignTop
+                            text: modelData
+                            wrapMode: Text.Wrap
+                            color: index % 2 === 0 ? theme.accent : theme.foreground
+                        }
                     }
-                    Label { text: modelData.action }
                 }
             }
         }

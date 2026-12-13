@@ -511,6 +511,8 @@ private slots:
     void windowSubmitsAndCopiesATranscript() {
         // A temp language and theme, so the test never depends on the desktop's.
         QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("theme"));
+        QVERIFY(write(dir.filePath("theme/shell.toml"), "[font]\nbase-size = 20\n"));
         Translator translator(dir.path() + "/language");
         QCoreApplication::installTranslator(&translator);
         Theme theme(dir.path());
@@ -538,6 +540,7 @@ private slots:
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(window);
+        window->resize(560, 420);
         QVERIFY(QTest::qWaitForWindowExposed(window));
         window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(window));
@@ -596,6 +599,12 @@ private slots:
         QVERIFY(help);
         QTest::keyClick(window, Qt::Key_F1);
         QTRY_VERIFY(help->property("opened").toBool());
+        auto *shortcuts = help->property("contentItem").value<QQuickItem *>();
+        QVERIFY(shortcuts);
+        auto *closeKeys = item(shortcuts, "shortcutLabel6");
+        auto *closeAction = item(shortcuts, "shortcutLabel7");
+        QVERIFY(closeKeys && closeAction);
+        QVERIFY(closeAction->x() >= closeKeys->x() + closeKeys->property("contentWidth").toReal());
         // A Material popup animates out: `opened` drops at once, `visible` after.
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!help->property("visible").toBool());
