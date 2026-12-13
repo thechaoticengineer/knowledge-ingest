@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Knowledge Ingest
+Comment=Transcribe YouTube recordings
+Comment[ar]=نسخ التسجيلات من يوتيوب
+Comment[da]=Transskriber YouTube-optagelser
+Comment[pl]=Transkrybuj nagrania z YouTube
+Exec=knowledge-ingest
+Icon=knowledge-ingest
+Terminal=false
+Categories=Utility;
+StartupWMClass=knowledge-ingest

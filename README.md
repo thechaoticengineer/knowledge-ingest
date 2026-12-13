@@ -2,6 +2,38 @@
 
 Knowledge Ingest turns recordings into transcripts for a larger knowledge system.
 
+## Omarchy desktop app
+
+Knowledge Ingest is a native Qt Quick app for transcribing public YouTube videos.
+It follows Omarchy's theme and offers English, Polish, Danish, and Arabic UI text.
+
+![Knowledge Ingest displaying a sample transcript](apps/desktop/preview.png)
+
+Start the [local API](#run-the-local-prototype) and leave it running on
+`127.0.0.1:8080`. Then build and install the app from the repository root:
+
+```bash
+apps/desktop/bin/build
+cmake --install apps/desktop/build --prefix ~/.local
+```
+
+On Arch, the app uses `qt6-base`, `qt6-declarative`, `qt6-svg`, and `qt6-wayland`.
+Building it also requires CMake and a C++ compiler.
+
+Open **Knowledge Ingest** from the app launcher, paste a YouTube URL, and choose
+**Transcribe**. You can read, select, or copy text when the transcript appears.
+The window checks the status while active. If a check fails, **Check again**
+queries the same job. Closing the window ends access to the current job in the app.
+
+| Shortcut | Action |
+| --- | --- |
+| `Enter` in the URL field or `Ctrl+Enter` | Start transcription |
+| `Ctrl+Shift+C` | Copy the entire transcript |
+| `F1` or `Ctrl+?` | Show or hide shortcuts |
+| `Ctrl+Q` or `Ctrl+W` | Close the window |
+
+Run the desktop tests with `apps/desktop/bin/test`.
+
 ## First milestone
 
 Deploy a transcription API to Google Cloud Run. Submit one public YouTube URL
@@ -79,6 +111,7 @@ verbatim accuracy and coverage, especially for longer videos.
 
 ## Repository layout
 
-The monorepo will keep the API in `apps/api/`, a background audio worker in
+The monorepo keeps the API in `apps/api/` and the Omarchy app in `apps/desktop/`.
+It will keep a background audio worker in
 `apps/worker/` when needed, and Google Cloud deployment configuration in
 `infra/`.

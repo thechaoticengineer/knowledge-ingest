@@ -1,0 +1,411 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+
+ApplicationWindow {
+    id: win
+    width: 900
+    height: 640
+    minimumWidth: 560
+    minimumHeight: 420
+    visible: true
+    title: "Knowledge Ingest"
+    color: theme.background
+    font.pixelSize: theme.textSize + 2
+
+    Material.theme: theme.light ? Material.Light : Material.Dark
+    Material.accent: theme.accent
+    Material.background: theme.background
+    Material.foreground: theme.foreground
+
+    readonly property bool rightToLeft: translator.rightToLeft
+    readonly property bool canSubmit: !backend.busy && urlField.text.trim().length > 0
+    readonly property color secondaryText: foregroundTint(0.75)
+    readonly property color panelColor: foregroundTint(0.04)
+    readonly property color borderColor: foregroundTint(0.22)
+    property bool confirmClose: false
+
+    function foregroundTint(alpha: real): color {
+        return Qt.tint(theme.background, Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, alpha))
+    }
+
+    function submit(): void {
+        if (!canSubmit)
+            return
+        if (backend.status === "completed" && !backend.copied) {
+            discardDialog.closingWindow = false
+            discardDialog.open()
+            return
+        }
+        backend.submit(urlField.text)
+    }
+
+    onClosing: function(event) {
+        if (!confirmClose && (backend.busy || (backend.status === "completed" && !backend.copied))) {
+            event.accepted = false
+            discardDialog.closingWindow = true
+            discardDialog.open()
+        }
+    }
+
+    Shortcut { sequences: ["F1", "Ctrl+?"]; onActivated: help.opened ? help.close() : help.open() }
+    Shortcut { sequences: ["Ctrl+Q", "Ctrl+W"]; onActivated: win.close() }
+    Shortcut {
+        sequences: ["Ctrl+Return", "Ctrl+Enter"]
+        enabled: win.canSubmit && !discardDialog.visible && !help.visible
+        onActivated: win.submit()
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+C"
+        enabled: backend.status === "completed" && !discardDialog.visible && !help.visible
+        onActivated: backend.copyTranscript()
+    }
+
+    Item {
+        anchors.fill: parent
+        LayoutMirroring.enabled: win.rightToLeft
+        LayoutMirroring.childrenInherit: true
+
+        ColumnLayout {
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.topMargin: 24
+            anchors.bottomMargin: 28
+            width: Math.min(parent.width - 56, 960)
+            spacing: 16
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("YouTube transcription")
+                    font.pixelSize: theme.textSize + 16
+                    font.weight: Font.DemiBold
+                    wrapMode: Text.Wrap
+                }
+
+                Button {
+                    text: qsTr("Shortcuts")
+                    flat: true
+                    Material.roundedScale: theme.radius
+                    onClicked: help.open()
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Label {
+                    id: urlLabel
+                    text: qsTr("YouTube URL")
+                    color: win.secondaryText
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+
+                    TextField {
+                        id: urlField
+                        objectName: "urlField"
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Math.max(44, win.font.pixelSize + 24)
+                        Accessible.name: urlLabel.text
+                        inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoPredictiveText
+                        selectByMouse: true
+                        padding: 12
+                        background: Rectangle {
+                            color: win.panelColor
+                            border.color: urlField.activeFocus ? theme.accent : win.borderColor
+                            radius: theme.radius
+                        }
+                        Component.onCompleted: forceActiveFocus()
+                        onAccepted: win.submit()
+                    }
+
+                    Button {
+                        id: submitButton
+                        objectName: "submitButton"
+                        Layout.preferredHeight: Math.max(44, win.font.pixelSize + 24)
+                        enabled: win.canSubmit
+                        text: qsTr("Transcribe")
+                        highlighted: true
+                        hoverEnabled: true
+                        Material.roundedScale: theme.radius
+                        onClicked: win.submit()
+                        background: Rectangle {
+                            color: submitButton.enabled ? theme.accent : win.panelColor
+                            border.color: submitButton.visualFocus ? theme.accentForeground : win.borderColor
+                            border.width: submitButton.visualFocus ? 2 : 1
+                            radius: theme.radius
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: parent.radius
+                                color: theme.accentForeground
+                                opacity: submitButton.down ? 0.18 : submitButton.hovered ? 0.08 : 0
+                            }
+                        }
+                        contentItem: Label {
+                            text: submitButton.text
+                            font: submitButton.font
+                            color: submitButton.enabled ? theme.accentForeground : win.secondaryText
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                visible: backend.status !== "idle"
+                spacing: 10
+
+                BusyIndicator {
+                    Layout.preferredWidth: 22
+                    Layout.preferredHeight: 22
+                    running: backend.busy && !backend.canRetry
+                    visible: running
+                }
+
+                Label {
+                    objectName: "jobStatus"
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                    color: win.secondaryText
+                    text: {
+                        if (backend.error.length > 0)
+                            return backend.error
+                        switch (backend.status) {
+                        case "submitting": return qsTr("Submitting…")
+                        case "processing": return qsTr("Transcribing…")
+                        case "completed": return qsTr("Transcription complete")
+                        default: return ""
+                        }
+                    }
+                }
+
+                Button {
+                    objectName: "retryButton"
+                    visible: backend.canRetry
+                    text: qsTr("Check again")
+                    Material.roundedScale: theme.radius
+                    onClicked: backend.retryStatus()
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 148
+                color: win.panelColor
+                border.color: win.borderColor
+                radius: theme.radius
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 16
+                    spacing: 6
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        Label {
+                            text: qsTr("Transcript")
+                            font.weight: Font.DemiBold
+                            font.pixelSize: theme.textSize + 5
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: backend.language.length ? qsTr("Language %1").arg(backend.language) : ""
+                            textFormat: Text.PlainText
+                            color: win.secondaryText
+                            elide: Text.ElideRight
+                        }
+
+                        Button {
+                            objectName: "copyButton"
+                            enabled: backend.status === "completed"
+                            text: backend.copied ? qsTr("Copied") : qsTr("Copy transcript")
+                            flat: true
+                            Material.roundedScale: theme.radius
+                            onClicked: backend.copyTranscript()
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 1
+                        color: win.borderColor
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+
+                        ColumnLayout {
+                            anchors.centerIn: parent
+                            width: Math.min(parent.width, 360)
+                            spacing: 14
+                            visible: backend.status !== "completed"
+
+                            Row {
+                                Layout.alignment: Qt.AlignHCenter
+                                spacing: 4
+                                Repeater {
+                                    model: [8, 17, 26, 13, 20, 8]
+                                    Rectangle {
+                                        required property int modelData
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 3
+                                        height: modelData
+                                        radius: Math.min(theme.radius, width / 2)
+                                        color: win.secondaryText
+                                    }
+                                }
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
+                                wrapMode: Text.Wrap
+                                text: qsTr("Your transcript will appear here")
+                                color: win.secondaryText
+                            }
+                        }
+
+                        ScrollView {
+                            anchors.fill: parent
+                            visible: backend.status === "completed"
+                            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+                            TextArea {
+                                objectName: "transcriptText"
+                                Accessible.name: qsTr("Transcript")
+                                text: backend.transcript
+                                textFormat: TextEdit.PlainText
+                                wrapMode: TextEdit.Wrap
+                                readOnly: true
+                                selectByMouse: true
+                                font.pixelSize: theme.textSize + 4
+                                topPadding: 8
+                                bottomPadding: 8
+                                leftPadding: 4
+                                rightPadding: 12
+                                background: null
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Popup {
+        id: help
+        objectName: "help"
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        focus: true
+        padding: 24
+        Overlay.modal: Rectangle { color: "#78000000" }
+        background: Rectangle {
+            color: theme.background
+            border.color: win.borderColor
+            radius: theme.radius
+        }
+
+        ColumnLayout {
+            spacing: 10
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+
+            Label {
+                text: qsTr("Keyboard shortcuts")
+                font.weight: Font.DemiBold
+                font.pixelSize: theme.textSize + 6
+            }
+
+            Repeater {
+                model: [
+                    { keys: "Ctrl+Enter", action: qsTr("Start transcription") },
+                    { keys: "Ctrl+Shift+C", action: qsTr("Copy transcript") },
+                    { keys: "F1 / Ctrl+?", action: qsTr("Show or hide shortcuts") },
+                    { keys: "Ctrl+Q / Ctrl+W", action: qsTr("Close the window") }
+                ]
+                delegate: RowLayout {
+                    required property var modelData
+                    spacing: 24
+
+                    Label {
+                        Layout.preferredWidth: 128
+                        text: modelData.keys
+                        color: theme.accent
+                    }
+                    Label { text: modelData.action }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: discardDialog
+        objectName: "discardDialog"
+        property bool closingWindow: true
+
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(380, win.width - 48)
+        title: closingWindow ? qsTr("Close Knowledge Ingest?") : qsTr("Start a new transcription?")
+        modal: true
+        focus: true
+        padding: 20
+        closePolicy: Popup.CloseOnEscape
+        Overlay.modal: Rectangle { color: "#78000000" }
+
+        background: Rectangle {
+            color: theme.background
+            border.color: win.borderColor
+            radius: theme.radius
+        }
+
+        contentItem: Label {
+            LayoutMirroring.enabled: win.rightToLeft
+            text: backend.busy ? qsTr("The transcript for this job will be unavailable here after closing.")
+                               : qsTr("Copy the current transcript to keep it.")
+            wrapMode: Text.Wrap
+        }
+
+        footer: DialogButtonBox {
+            LayoutMirroring.enabled: win.rightToLeft
+            LayoutMirroring.childrenInherit: true
+            background: null
+            Button {
+                text: discardDialog.closingWindow ? qsTr("Keep open") : qsTr("Keep transcript")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+                Material.roundedScale: theme.radius
+            }
+            Button {
+                text: discardDialog.closingWindow ? qsTr("Close window") : qsTr("Start transcription")
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+                Material.roundedScale: theme.radius
+            }
+        }
+        onAccepted: {
+            if (closingWindow) {
+                win.confirmClose = true
+                win.close()
+            } else {
+                backend.submit(urlField.text)
+            }
+        }
+    }
+}
