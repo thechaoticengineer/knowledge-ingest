@@ -671,6 +671,18 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!help->property("visible").toBool());
 
+        QVERIFY(write(dir.filePath("theme/shell.toml"), "[font]\nbase-size = 32\n"));
+        QTRY_COMPARE(theme.textSize(), 32);
+        url->forceActiveFocus();
+        for (int step = 0; step < 5 && !transcript->hasActiveFocus(); ++step)
+            QTest::keyClick(window, Qt::Key_Tab);
+        QVERIFY(transcript->hasActiveFocus());
+        auto *transcriptView = item(window->contentItem(), "transcriptView");
+        QVERIFY(transcriptView);
+        const QRectF viewport = transcriptView->mapRectToScene(transcriptView->boundingRect());
+        QVERIFY(viewport.top() >= 0 && viewport.bottom() <= window->height());
+        QVERIFY(viewport.left() >= 0 && viewport.right() <= window->width());
+
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         QCoreApplication::removeTranslator(&translator);
     }

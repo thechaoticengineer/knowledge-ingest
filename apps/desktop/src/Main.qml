@@ -49,6 +49,18 @@ ApplicationWindow {
         }
     }
 
+    onActiveFocusItemChanged: {
+        let target = activeFocusItem
+        for (let ancestor = target; ancestor; ancestor = ancestor.parent) {
+            if (ancestor === transcriptView)
+                target = transcriptView
+            if (ancestor === pageContents) {
+                page.reveal(target)
+                break
+            }
+        }
+    }
+
     Shortcut { sequences: ["F1", "Ctrl+?"]; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { sequences: ["Ctrl+Q", "Ctrl+W"]; onActivated: win.close() }
     Shortcut {
@@ -76,6 +88,16 @@ ApplicationWindow {
         ScrollBar.vertical: ScrollBar {}
         LayoutMirroring.enabled: win.rightToLeft
         LayoutMirroring.childrenInherit: true
+
+        function reveal(item: Item): void {
+            const margin = 12
+            const top = item.mapToItem(contentItem, 0, 0).y
+            const bottom = top + Math.min(item.height, height - 2 * margin)
+            if (top < contentY + margin)
+                contentY = Math.max(-topMargin, top - margin)
+            else if (bottom > contentY + height - margin)
+                contentY = Math.min(contentHeight + bottomMargin - height, bottom + margin - height)
+        }
 
         ColumnLayout {
             id: pageContents
@@ -263,7 +285,13 @@ ApplicationWindow {
                     Item {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        Layout.minimumHeight: transcriptPlaceholder.visible ? transcriptPlaceholder.implicitHeight + 12 : 60
+                        Layout.minimumHeight: transcriptPlaceholder.visible ? transcriptPlaceholder.implicitHeight + 12
+                            : 3 * transcriptMetrics.lineSpacing + transcriptText.topPadding + transcriptText.bottomPadding
+
+                        FontMetrics {
+                            id: transcriptMetrics
+                            font: transcriptText.font
+                        }
 
                         ColumnLayout {
                             id: transcriptPlaceholder
@@ -298,11 +326,14 @@ ApplicationWindow {
                         }
 
                         ScrollView {
+                            id: transcriptView
+                            objectName: "transcriptView"
                             anchors.fill: parent
                             visible: backend.status === "completed"
                             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
                             TextArea {
+                                id: transcriptText
                                 objectName: "transcriptText"
                                 Accessible.name: qsTr("Transcript")
                                 text: backend.transcript
