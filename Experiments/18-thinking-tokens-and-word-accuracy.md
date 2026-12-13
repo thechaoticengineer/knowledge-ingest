@@ -15,6 +15,8 @@ two runs with about 7,500 thinking tokens had 3.32–3.48% word error rate
 On the shared section of the one-hour recording, the 19,223-token run had
 2.08% WER compared with 1.72% for the 342-token run.**
 
+[Error locations within each scored clip](19-error-locations-in-transcripts.md)
+
 ## Matched comparisons
 
 The first comparison fixes the audio and varies the context. The second
