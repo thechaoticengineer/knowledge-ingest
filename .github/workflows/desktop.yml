@@ -1,0 +1,26 @@
+name: Desktop tests
+
+on:
+  pull_request:
+    paths:
+      - 'apps/desktop/**'
+      - '.github/workflows/desktop.yml'
+  push:
+    paths:
+      - 'apps/desktop/**'
+      - '.github/workflows/desktop.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container: archlinux:latest
+    steps:
+      - name: Install build dependencies
+        run: pacman -Syu --noconfirm --needed git base-devel cmake qt6-base qt6-declarative qt6-svg ttf-dejavu
+      - uses: actions/checkout@v4
+      - name: Build and test offscreen
+        run: apps/desktop/bin/test
