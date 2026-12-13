@@ -136,9 +136,35 @@ transcription remotely. The function keeps job IDs in memory, so submit a new
 job after restarting it. Compare the output against the recording to check
 verbatim accuracy and coverage, especially for longer videos.
 
+## Chunked transcription experiment
+
+With Python, FFmpeg, and the local API running, split an audio or video recording,
+submit its parts, and join the transcripts in the original order.
+
+```bash
+python3 tools/transcribe_chunks.py split recording.mp4 experiment
+python3 tools/transcribe_chunks.py transcribe experiment --parallel 2
+python3 tools/transcribe_chunks.py merge experiment --ai
+```
+
+The first part covers `00:00–20:10`, the next covers `20:00–40:10`, and the pattern
+continues until the recording ends. The `split` command extracts lossless FLAC
+audio. `transcribe` saves each job ID and transcript alongside its part. Running
+it again resumes jobs on the same API instance and skips finished transcripts.
+
+`merge` writes `experiment/transcript.txt`. It removes exact word matches at
+each join. With `--ai`, Gemini 3.5 Flash-Lite confirms close matches using only
+the previous part's ending and the next part's beginning. When the overlap is
+uncertain, both excerpts stay in the output. The same Gemini API key works for
+the API and the merge tool. Use `--output` to save a second merge for comparison.
+[Flash-Lite pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite)
+
+Run the chunking tests with `python3 -B -m unittest discover -s tools`.
+
 ## Repository layout
 
-The monorepo keeps the API in `apps/api/` and the Omarchy app in `apps/desktop/`.
+The monorepo keeps the API in `apps/api/`, the Omarchy app in `apps/desktop/`,
+and the chunking experiment in `tools/`.
 It will keep a background audio worker in
 `apps/worker/` when needed, and Google Cloud deployment configuration in
 `infra/`.
