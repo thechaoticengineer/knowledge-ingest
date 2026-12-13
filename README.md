@@ -323,6 +323,20 @@ The paired follow-up changes both the duration and the closing audio, with
 one observation per clip. The trigger for the higher thinking usage remains
 undetermined.
 
+A tighter sweep kept the `20:00` start and the Polish audiobook-in-verse
+hint. The first 21 min 59 s of decoded audio matched sample for sample in
+all three clips. Each request completed on the first attempt with zero
+cached tokens.
+
+| Clip duration | End of clip | Thinking tokens |
+| --- | --- | ---: |
+| 21 min 59 s | `41:59` | 0 |
+| 22 min 1 s | `42:01` | 0 |
+| 22 min 3 s | `42:03` | 7,542 |
+
+The earlier `42:00` cut with the same prompt used 7,518 thinking tokens.
+Across the four cut points the measured counts were 0, 7,518, 0, and 7,542.
+
 Run the chunking tests with `python3 -B -m unittest discover -s tools`.
 
 ## Repository layout
