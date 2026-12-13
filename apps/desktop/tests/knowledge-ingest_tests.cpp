@@ -657,6 +657,14 @@ private slots:
         QCOMPARE(QGuiApplication::clipboard()->text(), backend.transcript());
         QCOMPARE(copy->property("text").toString(), "Copied");
 
+        QGuiApplication::clipboard()->setText("https://youtu.be/Q4m7x9b2F0k");
+        QTRY_COMPARE(copy->property("text").toString(), "Copy");
+        QTest::keyClick(window, Qt::Key_Return, Qt::ControlModifier);
+        QTRY_VERIFY(discardDialog->property("opened").toBool());
+        QCOMPARE(api.requests.size(), 3);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!discardDialog->property("visible").toBool());
+
         // The caption reads on the accent: black on the fallback yellow.
         QCOMPARE(submit->property("contentItem").value<QQuickItem *>()->property("color").value<QColor>(),
                  theme.accentForeground());

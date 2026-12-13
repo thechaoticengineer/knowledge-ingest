@@ -28,6 +28,14 @@ Backend::Backend(const QUrl &transcriptionsUrl, int pollIntervalMs)
     m_poll.setSingleShot(true);
     m_poll.setInterval(pollIntervalMs);
     connect(&m_poll, &QTimer::timeout, this, &Backend::poll);
+
+    auto *clipboard = QGuiApplication::clipboard();
+    connect(clipboard, &QClipboard::dataChanged, this, [this, clipboard] {
+        if (m_copied && clipboard->text() != m_transcript) {
+            m_copied = false;
+            emit changed();
+        }
+    });
 }
 
 QString Backend::error() const {
