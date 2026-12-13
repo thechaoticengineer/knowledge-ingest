@@ -2,6 +2,7 @@
 
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkProxy>
@@ -30,6 +31,32 @@ Backend::Backend(const QUrl &transcriptionsUrl, int pollIntervalMs)
 }
 
 QString Backend::error() const {
+    if (!m_errorCode.isEmpty()) {
+        static const QHash<QString, const char *> messages{
+            {"invalid_source", QT_TR_NOOP("Provide a public YouTube URL.")},
+            {"transcription_not_found", QT_TR_NOOP("The API no longer has this job.")},
+            {"gemini_not_configured", QT_TR_NOOP("Set GEMINI_API_KEY on the API to use Gemini.")},
+            {"gemini_billing_required", QT_TR_NOOP("Check billing and the prepaid balance for the Gemini project.")},
+            {"gemini_access_denied", QT_TR_NOOP("Check the Gemini API key and the project's model permissions.")},
+            {"gemini_rate_limited", QT_TR_NOOP("Gemini's rate limit or usage quota was reached.")},
+            {"gemini_timeout", QT_TR_NOOP("Gemini did not respond in time.")},
+            {"gemini_job_not_found", QT_TR_NOOP("Gemini no longer has this transcription job.")},
+            {"gemini_request_rejected", QT_TR_NOOP("Gemini declined the request. Check the video and the configured model.")},
+            {"gemini_upstream_error", QT_TR_NOOP("Gemini returned an unexpected HTTP status.")},
+            {"gemini_connection_failed", QT_TR_NOOP("The API could not connect to Gemini.")},
+            {"gemini_invalid_response", QT_TR_NOOP("Gemini returned a response the API could not read.")},
+            {"gemini_cancelled", QT_TR_NOOP("Gemini cancelled transcription.")},
+            {"gemini_incomplete_transcript", QT_TR_NOOP("Gemini returned an incomplete transcript.")},
+            {"gemini_action_required", QT_TR_NOOP("Gemini requires an action this API does not handle.")},
+            {"gemini_empty_transcript", QT_TR_NOOP("Gemini returned no transcript.")},
+            {"gemini_transcription_failed", QT_TR_NOOP("Gemini could not transcribe this video.")},
+        };
+        if (const char *source = messages.value(m_errorCode)) {
+            const QString translated = QCoreApplication::translate("Backend", source);
+            if (m_error.isEmpty() || translated != QString::fromUtf8(source))
+                return translated;
+        }
+    }
     if (!m_error.isEmpty())
         return m_error;
 
@@ -53,6 +80,7 @@ void Backend::submit(const QString &url) {
     m_transcript.clear();
     m_language.clear();
     m_error.clear();
+    m_errorCode.clear();
     m_problem = Problem::None;
     m_copied = false;
     m_status = "submitting";
@@ -78,6 +106,7 @@ void Backend::retryStatus() {
         return;
 
     m_error.clear();
+    m_errorCode.clear();
     m_problem = Problem::None;
     poll();
     emit changed();
@@ -112,9 +141,8 @@ void Backend::receive(QNetworkReply *reply, bool submission) {
 
     const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const QJsonObject body = QJsonDocument::fromJson(reply->readAll()).object();
-    const QString message = body.value("error").toString();
     if (httpStatus >= 300) {
-        fail(Problem::Request, message, !submission && httpStatus != 404);
+        fail(Problem::Request, body, !submission && httpStatus != 404);
         return;
     }
     if (reply->error() != QNetworkReply::NoError) {
@@ -143,15 +171,17 @@ void Backend::receive(QNetworkReply *reply, bool submission) {
         m_language = transcript.value("language").toString();
     } else if (status == "failed" || status == "cancelled") {
         m_problem = Problem::Job;
-        m_error = message;
+        m_error = body.value("error").toString();
+        m_errorCode = body.value("errorCode").toString();
     }
     schedulePoll();
     emit changed();
 }
 
-void Backend::fail(Problem problem, const QString &message, bool retry) {
+void Backend::fail(Problem problem, const QJsonObject &body, bool retry) {
     m_problem = problem;
-    m_error = message;
+    m_error = body.value("error").toString();
+    m_errorCode = body.value("errorCode").toString();
     if (!retry)
         m_status = "failed";
     emit changed();

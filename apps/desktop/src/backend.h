@@ -5,6 +5,7 @@
 #include <QTimer>
 #include <QUrl>
 
+class QJsonObject;
 class QNetworkReply;
 
 class Backend : public QObject {
@@ -43,7 +44,7 @@ private:
     void poll();
     void schedulePoll();
     void receive(QNetworkReply *reply, bool submission);
-    void fail(Problem problem, const QString &message, bool retry);
+    void fail(Problem problem, const QJsonObject &body, bool retry);
 
     const QUrl m_transcriptionsUrl;
     QTimer m_poll;
@@ -52,6 +53,7 @@ private:
     QString m_transcript;
     QString m_language;
     QString m_error;
+    QString m_errorCode;
     Problem m_problem = Problem::None;
     bool m_pollingActive = true;
     bool m_pollInFlight = false;

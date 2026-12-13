@@ -124,7 +124,7 @@ QStringList placeholders(const QString &text) {
     return found;
 }
 
-// Every text the sources hand to qsTr() or tr(), and whether a call passes it
+// Every text marked by qsTr(), tr() or QT_TR_NOOP(), and whether a call passes it
 // a count. It walks the code a token at a time, so a string never hides a
 // comment or the other way round, C++'s adjacent literals join, and QML's
 // single quotes count. A text that isn't a literal can't be in a catalog.
@@ -180,7 +180,7 @@ QMap<QString, bool> translatables(const QString &folder, QStringList *problems) 
                     ++i;
                 const QString word = code.mid(start, i - start);
                 skipSpace();
-                if ((word != "qsTr" && word != "tr") || i >= code.size() || code[i] != '(')
+                if ((word != "qsTr" && word != "tr" && word != "QT_TR_NOOP") || i >= code.size() || code[i] != '(')
                     continue;
                 ++i;
                 skipSpace();
@@ -290,6 +290,31 @@ private slots:
         QTRY_COMPARE(backend.status(), "failed");
         QCOMPARE(backend.error(), "The local API returned an unreadable response.");
         QVERIFY(!backend.canRetry());
+    }
+
+    void apiErrorUsesTheCurrentLanguage() {
+        QTemporaryDir directory;
+        const QString languageFile = directory.filePath("language");
+        QVERIFY(write(languageFile, "pl\n"));
+        Translator translator(languageFile);
+        QCoreApplication::installTranslator(&translator);
+
+        FakeApi api;
+        QVERIFY(api.listen());
+        api.replies = {{400, R"({"error":"Invalid YouTube link.","errorCode":"invalid_source"})"},
+                       {400, R"({"error":"Keep this API message.","errorCode":"new_api_error"})"}};
+        Backend backend(api.url());
+        backend.submit("invalid");
+        QTRY_COMPARE(backend.status(), "failed");
+        QCOMPARE(backend.error(), "Podaj publiczny adres URL z YouTube.");
+        QVERIFY(write(languageFile, "en\n"));
+        QTRY_COMPARE(backend.error(), "Invalid YouTube link.");
+
+        QVERIFY(write(languageFile, "pl\n"));
+        QTRY_COMPARE(translator.language(), "pl");
+        backend.submit("invalid");
+        QTRY_COMPARE(backend.error(), "Keep this API message.");
+        QCoreApplication::removeTranslator(&translator);
     }
 
     void themeFallsBack() {
