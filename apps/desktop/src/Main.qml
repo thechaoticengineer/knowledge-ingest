@@ -398,7 +398,7 @@ ApplicationWindow {
         property bool closingWindow: true
 
         anchors.centerIn: Overlay.overlay
-        width: Math.min(380, win.width - 48)
+        width: Math.min(win.width - 48, Math.max(380, dialogButtons.naturalWidth + 32))
         title: closingWindow ? qsTr("Close Knowledge Ingest?") : qsTr("Start a new transcription?")
         modal: true
         focus: true
@@ -412,6 +412,21 @@ ApplicationWindow {
             radius: theme.radius
         }
 
+        header: Item {
+            implicitHeight: dialogTitle.implicitHeight
+
+            Label {
+                id: dialogTitle
+                width: discardDialog.width
+                padding: 20
+                font.pixelSize: theme.textSize + 8
+                font.weight: Font.DemiBold
+                text: discardDialog.title
+                wrapMode: Text.Wrap
+                LayoutMirroring.enabled: win.rightToLeft
+            }
+        }
+
         contentItem: Label {
             LayoutMirroring.enabled: win.rightToLeft
             text: backend.busy ? qsTr("The transcript for this job will be unavailable here after closing.")
@@ -419,19 +434,37 @@ ApplicationWindow {
             wrapMode: Text.Wrap
         }
 
-        footer: DialogButtonBox {
-            LayoutMirroring.enabled: win.rightToLeft
-            LayoutMirroring.childrenInherit: true
-            background: null
-            Button {
-                text: discardDialog.closingWindow ? qsTr("Keep open") : qsTr("Keep transcript")
-                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
-                Material.roundedScale: theme.radius
-            }
-            Button {
-                text: discardDialog.closingWindow ? qsTr("Close window") : qsTr("Start transcription")
-                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
-                Material.roundedScale: theme.radius
+        footer: Item {
+            implicitHeight: dialogButtons.implicitHeight + 12
+
+            GridLayout {
+                id: dialogButtons
+                readonly property real naturalWidth: keepButton.implicitWidth + discardButton.implicitWidth + columnSpacing
+                x: 16
+                width: discardDialog.width - 32
+                columns: width >= naturalWidth ? 2 : 1
+                LayoutMirroring.enabled: win.rightToLeft
+                LayoutMirroring.childrenInherit: true
+
+                Button {
+                    id: keepButton
+                    Layout.maximumWidth: dialogButtons.width
+                    Layout.alignment: Qt.AlignRight
+                    text: discardDialog.closingWindow ? qsTr("Keep open") : qsTr("Keep transcript")
+                    flat: true
+                    Material.roundedScale: theme.radius
+                    onClicked: discardDialog.reject()
+                }
+
+                Button {
+                    id: discardButton
+                    Layout.maximumWidth: dialogButtons.width
+                    Layout.alignment: Qt.AlignRight
+                    text: discardDialog.closingWindow ? qsTr("Close window") : qsTr("Start transcription")
+                    flat: true
+                    Material.roundedScale: theme.radius
+                    onClicked: discardDialog.accept()
+                }
             }
         }
         onAccepted: {
