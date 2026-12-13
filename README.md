@@ -4,7 +4,8 @@ Knowledge Ingest turns recordings into transcripts for a larger knowledge system
 
 ## Omarchy desktop app
 
-Knowledge Ingest is a native Qt Quick app for transcribing public YouTube videos.
+Knowledge Ingest is a native Qt Quick app for transcribing recordings from files,
+public YouTube videos, and direct media links.
 It follows Omarchy's theme and offers English, Polish, Danish, and Arabic UI text.
 
 ![Knowledge Ingest displaying a sample transcript](apps/desktop/preview.png)
@@ -20,8 +21,10 @@ cmake --install apps/desktop/build --prefix ~/.local
 On Arch, the app uses `qt6-base`, `qt6-declarative`, `qt6-svg`, and `qt6-wayland`.
 Building it also requires CMake and a C++ compiler.
 
-Open **Knowledge Ingest** from the app launcher, paste a YouTube URL, and choose
-**Transcribe**. You can read, select, or copy text when the transcript appears.
+Open **Knowledge Ingest** from the app launcher. Paste a YouTube or direct media
+link, or use **Choose file** to select a recording from disk. Choose **Transcribe**.
+The app shows file upload and transcription separately. When the result appears,
+you can read, select, or copy the text.
 The window checks the status even when another app has focus. Checks pause while
 the window is hidden or minimized. If a check fails, **Check again** queries the
 same job. Closing the window ends access to the current job in the app.
@@ -29,6 +32,7 @@ same job. Closing the window ends access to the current job in the app.
 | Shortcut | Action |
 | --- | --- |
 | `Enter` in the URL field or `Ctrl+Enter` | Start transcription |
+| `Ctrl+O` | Choose a file |
 | `Ctrl+Shift+C` | Copy the entire transcript |
 | `F1` or `Ctrl+?` | Show or hide shortcuts |
 | `Ctrl+Q` or `Ctrl+W` | Close the window |
@@ -43,9 +47,9 @@ status and completed transcript. The first experiment will check whether the
 YouTube provider preserves the spoken words through the end of a full-length
 recording.
 
-MP3 and other audio uploads can use the same job API and transcript response
-when they are added. Each result includes the source identifier, transcript text,
-and language when known.
+The local API also accepts media uploads and direct media links through the same
+job endpoint. Each result includes the source, transcript text, and language when
+known.
 
 ## Run the local prototype
 
@@ -78,6 +82,29 @@ curl -i http://127.0.0.1:8080/transcriptions \
   -d '{"source":{"type":"youtube","url":"https://www.youtube.com/watch?v=jNQXAC9IVRw"}}'
 ```
 
+Upload one file with `multipart/form-data` using the `file` field.
+
+```bash
+curl -i http://127.0.0.1:8080/transcriptions -F 'file=@recording.m4a'
+```
+
+For a public link to a recording, use `source.type` set to `url`.
+
+```bash
+curl -i http://127.0.0.1:8080/transcriptions \
+  -H 'Content-Type: application/json' \
+  -d '{"source":{"type":"url","url":"https://example.com/recording.mp3"}}'
+```
+
+Supported audio formats are MP3, M4A, WAV, and FLAC. Supported video formats are
+MP4, MOV, and WebM. Give direct HTTPS links a supported extension in the URL path.
+The [Gemini limit for direct links](https://aistudio.google.com/docs/file-input-methods#external-urls)
+is 15 MB. The local API uploads files from disk through
+[Gemini Files API](https://aistudio.google.com/docs/file-input-methods#file-api),
+with a 2 GB limit per file. Gemini processes the audio track of videos. Upload
+requests return a job ID once Gemini has prepared the recording and accepted
+the transcription.
+
 Expect `202 Accepted` and a `Location` header. Use that path to check the job:
 
 ```bash
@@ -104,8 +131,7 @@ and `cachedInputTokens`. Cached tokens are a subset of input and thinking tokens
 are counted separately from output text. Missing metrics are `null`.
 
 The function uses `gemini-3.8-flash` by default. Set `GEMINI_MODEL` to try another
-Gemini model that supports YouTube input, audio-only video processing, and
-background execution. Gemini processes the video's audio track and runs the
+Gemini model that supports your input and background execution. Gemini runs the
 transcription remotely. The function keeps job IDs in memory, so submit a new
 job after restarting it. Compare the output against the recording to check
 verbatim accuracy and coverage, especially for longer videos.

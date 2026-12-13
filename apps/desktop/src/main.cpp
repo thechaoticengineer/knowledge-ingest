@@ -10,6 +10,7 @@
 #include <algorithm>
 
 #include "backend.h"
+#include "portalfilepicker.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -36,7 +37,9 @@ int main(int argc, char *argv[]) {
     app.installTranslator(&translator);
 
     Theme theme;
+    PortalFilePicker picker;
     Backend backend;
+    backend.useFilePicker(picker);
 
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);

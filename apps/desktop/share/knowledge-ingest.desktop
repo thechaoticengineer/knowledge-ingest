@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=Knowledge Ingest
-Comment=Transcribe YouTube recordings
-Comment[ar]=نسخ التسجيلات من يوتيوب
-Comment[da]=Transskriber YouTube-optagelser
-Comment[pl]=Transkrybuj nagrania z YouTube
+Comment=Transcribe audio and video recordings
+Comment[ar]=تفريغ التسجيلات الصوتية ومقاطع الفيديو
+Comment[da]=Transskriber lyd- og videooptagelser
+Comment[pl]=Transkrybuj nagrania audio i wideo
 Exec=knowledge-ingest
 Icon=knowledge-ingest
 Terminal=false

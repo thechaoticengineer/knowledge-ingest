@@ -19,6 +19,7 @@
 #include <QtTest>
 
 #include "backend.h"
+#include "filepicker.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -29,6 +30,12 @@ const QByteArray JobId = "a0123456789abcdef0123456789abcde";
 QByteArray jobResponse(const QByteArray &fields) {
     return "{\"id\":\"" + JobId + "\"," + fields + "}";
 }
+
+class TestFilePicker : public FilePicker {
+public:
+    QUrl selection;
+    void openRecording() override { emit selected(selection); }
+};
 
 class FakeApi {
 public:
@@ -270,7 +277,7 @@ private slots:
         for (const auto &request : api.requests.sliced(1))
             QCOMPARE(request.line, "GET /transcriptions/" + JobId + " HTTP/1.1");
         QCOMPARE(backend.language(), "pl");
-        QCOMPARE(backend.sourceUrl(), "https://www.youtube.com/watch?v=jNQXAC9IVRw");
+        QCOMPARE(backend.sourceLabel(), "https://www.youtube.com/watch?v=jNQXAC9IVRw");
         QCOMPARE(backend.transcript(), "Line 1\nLine <2> ");
         backend.copyTranscript();
         QVERIFY(backend.copied());
@@ -299,6 +306,38 @@ private slots:
         QCOMPARE(api.requests.last().line, api.requests[1].line);
     }
 
+    void submitsRecordingLinkAndLocalFile() {
+        FakeApi api;
+        QVERIFY(api.listen());
+        const auto completed = jobResponse("\"status\":\"completed\",\"transcript\":{\"text\":\"Sample\"}");
+        api.replies = {{202, completed}, {202, completed}};
+        Backend backend(api.url());
+        const QString url = "https://example.com/recording.mp3?download=1";
+        backend.submit(url);
+        QTRY_COMPARE(backend.status(), "completed");
+        const auto source = QJsonDocument::fromJson(api.requests[0].body).object().value("source").toObject();
+        QCOMPARE(source.value("type").toString(), "url");
+        QCOMPARE(source.value("url").toString(), url);
+
+        QTemporaryDir directory;
+        const QString path = directory.filePath("sample recording.m4a");
+        const QByteArray contents("media\0bytes", 11);
+        QVERIFY(write(path, contents));
+        TestFilePicker picker;
+        picker.selection = QUrl::fromLocalFile(path);
+        backend.useFilePicker(picker);
+        backend.chooseFile();
+        QCOMPARE(backend.selectedFileName(), "sample recording.m4a");
+        backend.submit(url);
+        QCOMPARE(backend.status(), "uploading");
+        QTRY_COMPARE(backend.status(), "completed");
+        QCOMPARE(backend.sourceLabel(), "sample recording.m4a");
+        QCOMPARE(api.requests.size(), 2);
+        QVERIFY(api.requests[1].body.contains("name=\"file\"; filename=\"sample recording.m4a\""));
+        QVERIFY(api.requests[1].body.contains(contents));
+        QVERIFY(!api.requests[1].body.contains(path.toUtf8()));
+    }
+
     void submitReportsAnInvalidResponse() {
         FakeApi api;
         QVERIFY(api.listen());
@@ -324,9 +363,9 @@ private slots:
         Backend backend(api.url());
         backend.submit("invalid");
         QTRY_COMPARE(backend.status(), "failed");
-        QCOMPARE(backend.error(), "Podaj publiczny adres URL z YouTube.");
+        QCOMPARE(backend.error(), "Podaj adres YouTube lub bezpośredni link HTTPS do nagrania.");
         QVERIFY(write(languageFile, "en\n"));
-        QTRY_COMPARE(backend.error(), "Provide a public YouTube URL.");
+        QTRY_COMPARE(backend.error(), "Provide a YouTube URL or a direct HTTPS link to a recording.");
 
         QVERIFY(write(languageFile, "pl\n"));
         QTRY_COMPARE(translator.language(), "pl");
@@ -601,7 +640,10 @@ private slots:
                        {202, jobResponse(R"("status":"processing")")},
                        {200, jobResponse(R"("status":"completed","transcript":)"
                                          + QJsonDocument(transcriptBody).toJson(QJsonDocument::Compact))}};
+        TestFilePicker picker;
+        picker.selection = QUrl::fromLocalFile(dir.filePath("recording.mp3"));
         Backend backend(api.url(), 100);
+        backend.useFilePicker(picker);
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -632,7 +674,11 @@ private slots:
         QVERIFY(!submit->isEnabled());
         QVERIFY(!copy->isEnabled());
 
+        QTest::keyClick(window, Qt::Key_O, Qt::ControlModifier);
+        QTRY_COMPARE(url->property("text").toString(), "recording.mp3");
         QTest::keyClick(window, Qt::Key_B);
+        QCOMPARE(url->property("text").toString(), "b");
+        QVERIFY(backend.selectedFileName().isEmpty());
         QVERIFY(submit->isEnabled());
         QTest::keyClick(window, Qt::Key_Return);
         QTRY_COMPARE(status->property("text").toString(), errorText);
@@ -691,8 +737,8 @@ private slots:
         QTRY_VERIFY(help->property("opened").toBool());
         auto *shortcuts = help->property("contentItem").value<QQuickItem *>();
         QVERIFY(shortcuts);
-        auto *closeKeys = item(shortcuts, "shortcutLabel6");
-        auto *closeAction = item(shortcuts, "shortcutLabel7");
+        auto *closeKeys = item(shortcuts, "shortcutLabel8");
+        auto *closeAction = item(shortcuts, "shortcutLabel9");
         QVERIFY(closeKeys && closeAction);
         QVERIFY(closeAction->x() >= closeKeys->x() + closeKeys->property("contentWidth").toReal());
         // A Material popup animates out: `opened` drops at once, `visible` after.

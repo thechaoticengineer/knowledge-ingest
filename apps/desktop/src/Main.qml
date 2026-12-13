@@ -64,6 +64,11 @@ ApplicationWindow {
     Shortcut { sequences: ["F1", "Ctrl+?"]; onActivated: help.opened ? help.close() : help.open() }
     Shortcut { sequences: ["Ctrl+Q", "Ctrl+W"]; onActivated: win.close() }
     Shortcut {
+        sequence: "Ctrl+O"
+        enabled: !backend.busy && !discardDialog.visible && !help.visible
+        onActivated: backend.chooseFile()
+    }
+    Shortcut {
         sequences: ["Ctrl+Return", "Ctrl+Enter"]
         enabled: win.canSubmit && !discardDialog.visible && !help.visible
         onActivated: win.submit()
@@ -72,6 +77,17 @@ ApplicationWindow {
         sequence: "Ctrl+Shift+C"
         enabled: backend.status === "completed" && !discardDialog.visible && !help.visible
         onActivated: backend.copyTranscript()
+    }
+
+    Connections {
+        target: backend
+        function onFileSelectionChanged() {
+            if (backend.selectedFileName.length) {
+                urlField.text = backend.selectedFileName
+                urlField.forceActiveFocus()
+                urlField.selectAll()
+            }
+        }
     }
 
     Flickable {
@@ -112,7 +128,7 @@ ApplicationWindow {
 
                 Label {
                     Layout.fillWidth: true
-                    text: qsTr("YouTube transcription")
+                    text: qsTr("Transcription")
                     font.pixelSize: theme.textSize + 16
                     font.weight: Font.DemiBold
                     wrapMode: Text.Wrap
@@ -130,10 +146,24 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 spacing: 8
 
-                Label {
-                    id: urlLabel
-                    text: qsTr("YouTube URL")
-                    color: win.secondaryText
+                RowLayout {
+                    Layout.fillWidth: true
+
+                    Label {
+                        id: urlLabel
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        text: backend.selectedFileName.length ? qsTr("Selected file") : qsTr("Recording URL")
+                        color: win.secondaryText
+                    }
+
+                    Button {
+                        text: qsTr("Choose file")
+                        flat: true
+                        enabled: !backend.busy
+                        Material.roundedScale: theme.radius
+                        onClicked: backend.chooseFile()
+                    }
                 }
 
                 RowLayout {
@@ -156,6 +186,7 @@ ApplicationWindow {
                             radius: theme.radius
                         }
                         Component.onCompleted: forceActiveFocus()
+                        onTextEdited: backend.clearSelectedFile()
                         onAccepted: win.submit()
                     }
 
@@ -195,7 +226,7 @@ ApplicationWindow {
 
             RowLayout {
                 Layout.fillWidth: true
-                visible: backend.status !== "idle"
+                visible: backend.status !== "idle" || backend.error.length > 0
                 spacing: 10
 
                 BusyIndicator {
@@ -215,9 +246,10 @@ ApplicationWindow {
                         if (backend.error.length > 0)
                             return backend.error
                         switch (backend.status) {
+                        case "uploading": return qsTr("Uploading file…")
                         case "submitting": return qsTr("Submitting…")
                         case "processing": return qsTr("Transcribing…")
-                        case "completed": return qsTr("Transcription complete · %1").arg(backend.sourceUrl)
+                        case "completed": return qsTr("Transcription complete · %1").arg(backend.sourceLabel)
                         default: return ""
                         }
                     }
@@ -403,6 +435,7 @@ ApplicationWindow {
 
                     Repeater {
                         model: [
+                            "Ctrl+O", qsTr("Choose file"),
                             "Ctrl+Enter", qsTr("Start transcription"),
                             "Ctrl+Shift+C", qsTr("Copy transcript"),
                             "F1 / Ctrl+?", qsTr("Show or hide shortcuts"),
