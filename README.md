@@ -337,6 +337,10 @@ cached tokens.
 The earlier `42:00` cut with the same prompt used 7,518 thinking tokens.
 Across the four cut points the measured counts were 0, 7,518, 0, and 7,542.
 
+A repeat of the byte-identical `20:00–42:03` clip with the base prompt
+used 7,417 thinking tokens, compared with 7,542 with the Polish audiobook-in-verse
+hint. Both requests reported zero cached tokens.
+
 Run the chunking tests with `python3 -B -m unittest discover -s tools`.
 
 ## Repository layout
