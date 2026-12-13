@@ -268,6 +268,14 @@ characters, and dialogue through the entire part. The token total covers the
 whole request, so the cost of locating the opening remains unknown.
 [Gemini thought summaries](https://aistudio.google.com/docs/thinking#summaries)
 
+A follow-up sent the same recording from `02:00` to `60:00` as one file and
+used the same prompt and default Gemini 3.8 Flash settings as the full-hour
+run. Both runs reported zero cached tokens. Removing the first two minutes
+reduced input from 90,089 to 87,089 tokens and increased thinking from 342
+to 19,223 tokens. The 58-minute transcription completed in 4 min 4 s,
+including upload and file verification. This is one observation for each
+starting point.
+
 Run the chunking tests with `python3 -B -m unittest discover -s tools`.
 
 ## Repository layout
