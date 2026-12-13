@@ -261,9 +261,11 @@ private slots:
         foregroundWindow.requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(&foregroundWindow));
         QCOMPARE(transcriptionWindow.visibility(), QWindow::Windowed);
+        QVERIFY(transcriptionWindow.isExposed());
         QVERIFY(!transcriptionWindow.isActive());
         QCOMPARE(backend.status(), "processing");
         QTRY_COMPARE(backend.status(), "completed");
+        QTest::qWait(150);
         QCOMPARE(api.requests.size(), 3);
         for (const auto &request : api.requests.sliced(1))
             QCOMPARE(request.line, "GET /transcriptions/" + JobId + " HTTP/1.1");

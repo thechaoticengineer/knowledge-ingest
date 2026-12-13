@@ -44,6 +44,8 @@ signals:
 private:
     enum class Problem { None, Connection, Timeout, InvalidResponse, Request, Job };
 
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    void updatePollingVisibility(const QWindow &window);
     void poll();
     void schedulePoll();
     void receive(QNetworkReply *reply, bool submission);

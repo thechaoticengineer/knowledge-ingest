@@ -1,6 +1,7 @@
 #include "backend.h"
 
 #include <QClipboard>
+#include <QEvent>
 #include <QGuiApplication>
 #include <QHash>
 #include <QJsonDocument>
@@ -101,15 +102,28 @@ void Backend::submit(const QString &url) {
 }
 
 void Backend::followWindowVisibility(QWindow &window) {
-    const auto updatePolling = [this](QWindow::Visibility visibility) {
-        m_pollingEnabled = visibility != QWindow::Hidden && visibility != QWindow::Minimized;
-        if (m_pollingEnabled)
-            schedulePoll();
-        else
-            m_poll.stop();
-    };
-    connect(&window, &QWindow::visibilityChanged, this, updatePolling);
-    updatePolling(window.visibility());
+    window.installEventFilter(this);
+    connect(&window, &QWindow::visibilityChanged, this, [this, &window] {
+        updatePollingVisibility(window);
+    });
+    updatePollingVisibility(window);
+}
+
+bool Backend::eventFilter(QObject *watched, QEvent *event) {
+    // Wayland can suspend a window through an expose event while its visibility stays Windowed.
+    if (event->type() == QEvent::Expose) {
+        if (const auto *window = qobject_cast<QWindow *>(watched))
+            updatePollingVisibility(*window);
+    }
+    return QObject::eventFilter(watched, event);
+}
+
+void Backend::updatePollingVisibility(const QWindow &window) {
+    m_pollingEnabled = window.isVisible() && window.isExposed() && window.visibility() != QWindow::Minimized;
+    if (m_pollingEnabled)
+        schedulePoll();
+    else
+        m_poll.stop();
 }
 
 void Backend::retryStatus() {
