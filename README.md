@@ -171,6 +171,34 @@ the previous part's ending and the next part's beginning. When the overlap is
 uncertain, both excerpts stay in the output. The same Gemini API key works for
 the API and the merge tool. Use `--output` to save a second merge for comparison.
 
+### Local Whisper prototype
+
+With FFmpeg, [Voxtype](https://github.com/peteonrails/voxtype/blob/dev/docs/USER_MANUAL.md#voxtype-transcribe-file),
+and a Whisper model already installed in Voxtype, transcribe a whole recording
+or one of the FLAC parts locally. The default `base` model supports multiple
+languages. Set `--language pl` when the recording is in Polish.
+
+```bash
+python3 tools/transcribe_chunks.py transcribe-local recording.mp4 local.txt --model base --language pl
+```
+
+The command converts the first audio track to mono WAV, runs Voxtype's local
+Whisper mode with a temporary configuration, and saves the transcript as UTF-8.
+Use `--voxtype-bin` to select an installed Voxtype build, for example
+`/usr/lib/voxtype/voxtype-avx2` for the CPU build on Arch.
+For a fully local merge of parts, save each transcript next to its FLAC using
+the same basename and run `merge`.
+
+On the first five minutes of *Pan Tadeusz*, the installed Whisper Base model
+took 35 seconds on a Ryzen 7 6800H with four CPU threads. It had a 29.0% word
+error rate on 579 reference words. Every eight-word sequence was unique.
+For the same reference verses, Gemini 3.8 Flash scored 0.7% and Flash-Lite
+scored 22.5% using their existing hour-long and 20-minute results respectively.
+On the hour-long input, Voxtype detected a phrase loop and retried with beam
+search. The CPU run was stopped after ten minutes while the retry was still
+running. Voxtype 1.3.2's Vulkan build on RTX 3060 aborted after decoding the
+first 20-minute part, before the prototype could save a successful transcript.
+
 ### One-hour benchmark
 
 The test used the first 60 minutes of Wiktor Korzeniewski's reading of

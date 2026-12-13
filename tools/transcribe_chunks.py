@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -194,6 +195,43 @@ def transcribe(directory, api, parallel):
                 raise ValueError("\n".join(errors))
 
 
+def transcribe_local(recording, destination, model, language, threads, voxtype="voxtype"):
+    if destination.exists():
+        raise ValueError("The output transcript already exists. Choose a new output file.")
+    executable = shutil.which(voxtype)
+    if executable is None:
+        raise FileNotFoundError(f"Voxtype executable not found: {voxtype}")
+    with tempfile.TemporaryDirectory(prefix="knowledge-ingest-voxtype-") as directory:
+        work = Path(directory)
+        audio = work / "audio.wav"
+        subprocess.run([
+            "ffmpeg", "-nostdin", "-v", "error", "-i", str(recording),
+            "-map", "0:a:0", "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", str(audio),
+        ], check=True)
+        config = work / "voxtype.toml"
+        config.write_text(f"[whisper]\nmodel = {json.dumps(model, ensure_ascii=False)}\n", encoding="utf-8")
+        environment = {key: value for key, value in os.environ.items() if not key.startswith("VOXTYPE_")}
+        command = [
+            str(Path(executable).absolute()), "--config", str(config),
+            "--engine", "whisper", "--whisper-mode", "local", "--language", language,
+        ]
+        if threads is not None:
+            command.extend(["--threads", str(threads)])
+        result = subprocess.run(
+            [*command, "transcribe", str(audio)], cwd=work, env=environment, stdout=subprocess.PIPE,
+            encoding="utf-8", check=True,
+        )
+    output = result.stdout
+    if output.startswith("Loading audio file: "):
+        # Voxtype separates its input diagnostics from the transcript with a blank line.
+        _, _, output = output.partition("\n\n")
+    text = output.strip()
+    if not text:
+        raise ValueError("Voxtype returned an empty transcript.")
+    write_new(destination, text + "\n")
+    print(destination, flush=True)
+
+
 def confirm_overlap(left, right, count, model, key):
     prompt = (
         "These two excerpts come from consecutive transcriptions of one recording with a 10-second overlap. "
@@ -292,6 +330,13 @@ def main():
     transcribe_command.add_argument("directory", type=Path)
     transcribe_command.add_argument("--parallel", type=int, default=2)
     transcribe_command.add_argument("--api", default=DEFAULT_API)
+    local_command = commands.add_parser("transcribe-local", help="Transcribe a recording with local Whisper via Voxtype")
+    local_command.add_argument("recording", type=Path)
+    local_command.add_argument("output", type=Path)
+    local_command.add_argument("--model", default="base")
+    local_command.add_argument("--language", default="auto")
+    local_command.add_argument("--threads", type=int)
+    local_command.add_argument("--voxtype-bin", default="voxtype", help="Path to an installed Voxtype binary")
     merge_command = commands.add_parser("merge", help="Join completed transcripts in recording order")
     merge_command.add_argument("directory", type=Path)
     merge_command.add_argument("--output", type=Path)
@@ -304,6 +349,10 @@ def main():
             if args.parallel < 1:
                 raise ValueError("--parallel must be at least one.")
             transcribe(args.directory, api_origin(args.api), args.parallel)
+        elif args.command == "transcribe-local":
+            if args.threads is not None and args.threads < 1:
+                raise ValueError("--threads must be at least one.")
+            transcribe_local(args.recording.resolve(), args.output, args.model, args.language, args.threads, args.voxtype_bin)
         else:
             merge(args.directory, args.output or args.directory / "transcript.txt", args.ai)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:

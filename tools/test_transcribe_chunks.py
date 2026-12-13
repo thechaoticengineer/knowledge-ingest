@@ -1,10 +1,12 @@
+import os
+import subprocess
 import unittest
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from transcribe_chunks import api_origin, chunk_ranges, submit, trim_duplicate_prefix
+from transcribe_chunks import api_origin, chunk_ranges, submit, transcribe_local, trim_duplicate_prefix
 
 
 class TranscribeChunksTests(unittest.TestCase):
@@ -31,6 +33,31 @@ class TranscribeChunksTests(unittest.TestCase):
 
             self.assertEqual(submit(part, api_origin('http://127.0.0.1:8080')), {'status': 'processing'})
             connection.request.assert_called_once()
+
+    def test_local_transcription_ignores_remote_settings_and_saves_only_speech(self):
+        def run(command, **options):
+            if command[0] == 'ffmpeg':
+                return subprocess.CompletedProcess(command, 0)
+            self.assertIn('--whisper-mode', command)
+            self.assertEqual(command[command.index('--whisper-mode') + 1], 'local')
+            self.assertNotIn('VOXTYPE_WHISPER_MODE', options['env'])
+            config = Path(command[command.index('--config') + 1]).read_text()
+            self.assertIn('model = "base"', config)
+            return subprocess.CompletedProcess(command, 0, stdout=(
+                'Loading audio file: "audio.wav"\nAudio format: 16000 Hz\nProcessing samples...\n\n'
+                'Pierwszy akapit.\n\nDrugi akapit.\n'
+            ))
+
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / 'transcript.txt'
+            with (
+                patch.dict(os.environ, {'VOXTYPE_WHISPER_MODE': 'remote'}),
+                patch('transcribe_chunks.shutil.which', return_value='/usr/bin/voxtype'),
+                patch('transcribe_chunks.subprocess.run', side_effect=run),
+                patch('builtins.print'),
+            ):
+                transcribe_local(Path('recording.mp4'), output, 'base', 'pl', None)
+            self.assertEqual(output.read_text(), 'Pierwszy akapit.\n\nDrugi akapit.\n')
 
     def test_exact_join_discards_only_the_repeated_prefix(self):
         previous = 'Początek. Potem pada kilka ważnych słów.'
