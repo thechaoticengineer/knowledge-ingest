@@ -291,6 +291,21 @@ All three jobs completed on the first attempt. The baseline already used zero
 thinking tokens, leaving the effect of the context hints unresolved on these
 clips.
 
+The same context variants were tested on 20-minute clips with five minutes
+between starts. The model, thinking level, and output limit matched the
+ten-minute test. All three transcriptions completed on the first attempt.
+
+| Clip | Context added to the transcription prompt | Thinking tokens | Cached tokens |
+| --- | --- | ---: | ---: |
+| `15:00–35:00` | None | 0 | 0 |
+| `20:00–40:00` | Polish-language audiobook in verse | 53 | 0 |
+| `25:00–45:00` | Polish-language audiobook in verse, plus *Pan Tadeusz* and Adam Mickiewicz | 0 | 0 |
+
+The earlier `20:00–40:10` baseline used 7,427 thinking tokens with a warm
+cache. The follow-up from the same start changed the context hint, endpoint,
+and cache state. The results leave the individual contribution of each
+change unresolved.
+
 Run the chunking tests with `python3 -B -m unittest discover -s tools`.
 
 ## Repository layout
