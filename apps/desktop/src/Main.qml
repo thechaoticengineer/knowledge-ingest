@@ -212,12 +212,13 @@ ApplicationWindow {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.minimumHeight: 148
+                Layout.minimumHeight: Math.max(148, transcriptContents.implicitHeight + 2 * transcriptContents.anchors.margins)
                 color: win.panelColor
                 border.color: win.borderColor
                 radius: theme.radius
 
                 ColumnLayout {
+                    id: transcriptContents
                     anchors.fill: parent
                     anchors.margins: 16
                     spacing: 6
@@ -259,8 +260,10 @@ ApplicationWindow {
                     Item {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
+                        Layout.minimumHeight: transcriptPlaceholder.visible ? transcriptPlaceholder.implicitHeight + 12 : 60
 
                         ColumnLayout {
+                            id: transcriptPlaceholder
                             anchors.centerIn: parent
                             width: Math.min(parent.width, 360)
                             spacing: 14
