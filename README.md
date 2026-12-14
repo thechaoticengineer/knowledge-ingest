@@ -355,6 +355,59 @@ This is one observation per prompt on the same audio.
 
 Run the chunking tests with `python3 -B -m unittest discover -s tools`.
 
+## Compare transcripts in Phoenix
+
+Use the local evaluator to compare saved outputs from different models, prompts,
+or chunking settings against the same human-checked reference transcript. Each
+run becomes a Phoenix experiment. The evaluator reads UTF-8 text files and
+stores references, outputs, and scores in the local Phoenix database.
+
+Start Phoenix with [uv](https://docs.astral.sh/uv/) and Python 3.14:
+
+```bash
+PHOENIX_HOST=127.0.0.1 \
+  PHOENIX_WORKING_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/knowledge-ingest/phoenix" \
+  uv run --no-project --python 3.14 --with arize-phoenix==23.0.0 phoenix serve
+```
+
+Create a manifest alongside your saved text files, for example `eval.json`:
+
+```json
+{
+  "dataset": "polish-transcription",
+  "references": { "clip-01": "reference.txt" },
+  "runs": {
+    "gemini-flash": { "clip-01": "flash.txt" },
+    "whisper-base": { "clip-01": "whisper.txt" }
+  }
+}
+```
+
+Each run needs a saved transcript for every reference clip. The paths are
+relative to the manifest. Use an empty transcript file to score a run that
+returned no text. Phoenix dataset names include a fingerprint of the reference
+set so experiments using identical references appear together. A change to the
+clips or reference text creates a separate dataset.
+
+```bash
+uv run --no-project --python 3.14 --with-requirements tools/requirements-eval.txt \
+  python -B tools/evaluate_transcripts.py /path/to/eval.json
+```
+
+Open the printed Phoenix link to compare runs on the same clips. Both scores
+are better when lower. `word_error_rate` is word edits divided by reference
+words, so `0.05` means 5%. Its details show substitutions, deletions, and
+insertions. `ending_word_omissions` counts consecutive reference words deleted
+at the end of the alignment. Scoring ignores case and punctuation and preserves
+Polish diacritics. Replay reads the saved text without calling the speech models.
+
+Run the evaluation and chunking tests together with:
+
+```bash
+uv run --no-project --python 3.14 --with-requirements tools/requirements-eval.txt \
+  python -B -m unittest discover -s tools
+```
+
 ## Repository layout
 
 The monorepo keeps the API in `apps/api/`, the Omarchy app in `apps/desktop/`,
