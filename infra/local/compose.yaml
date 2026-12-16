@@ -1,0 +1,12 @@
+name: knowledge-ingest-local
+
+services:
+  firestore:
+    image: google/cloud-sdk:596.0.0-emulators
+    entrypoint: [gcloud, emulators, firestore, start]
+    command:
+      - --project=demo-knowledge-ingest
+      - --host-port=0.0.0.0:8085
+      - --quiet
+    ports:
+      - "127.0.0.1:8085:8085"
