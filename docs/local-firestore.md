@@ -12,13 +12,48 @@ Restart the API alone to test whether it can reload documents from Firestore.
 
 ## Verify the emulator
 
+Run this check on Linux with Bash, `curl`, and `jq`. Each run uses its own
+document ID and checks ownership before deleting the document.
+
 ```bash
-document='http://127.0.0.1:8085/v1/projects/demo-knowledge-ingest/databases/(default)/documents/localChecks/connectivity'
-curl -fsS --retry 8 --retry-connrefused --retry-delay 1 \
-  -X PATCH "$document" -H 'Content-Type: application/json' \
-  -d '{"fields":{"status":{"stringValue":"ready"}}}'
-curl -fsS "$document" | jq -e '.fields.status.stringValue == "ready"'
-curl -fsS -X DELETE "$document"
+(
+  set -euo pipefail
+  api='http://127.0.0.1:8085/v1'
+  documents='projects/demo-knowledge-ingest/databases/(default)/documents'
+  id=$(cat /proc/sys/kernel/random/uuid)
+  marker=$(cat /proc/sys/kernel/random/uuid)
+  name="$documents/localChecks/$id"
+  document="$api/$name"
+  payload=$(jq -nc --arg marker "$marker" '{fields:{check:{stringValue:$marker}}}')
+
+  cleanup() {
+    local response status deletion
+    response=$(curl -sS -w '\n%{http_code}' "$document") || return
+    status=${response##*$'\n'}
+    case $status in
+      404) return 0 ;;
+      200) ;;
+      *) printf 'Could not check the document before cleanup (HTTP %s).\n' "$status" >&2; return 1 ;;
+    esac
+    deletion=$(jq -ec --arg name "$name" --arg marker "$marker" '
+      if .name != $name then error("Unexpected Firestore document")
+      elif .fields.check.stringValue != $marker then {}
+      elif (.updateTime | type) != "string" or .updateTime == "" then
+        error("Missing Firestore update time")
+      else {writes:[{delete:$name,currentDocument:{updateTime:.updateTime}}]}
+      end
+    ' <<<"${response%$'\n'*}") || return
+    if [[ $deletion != '{}' ]]; then
+      curl -fsS -H 'Content-Type: application/json' -d "$deletion" "$api/$documents:commit" >/dev/null
+    fi
+  }
+  trap cleanup EXIT
+
+  curl -fsS --retry 8 --retry-connrefused --retry-delay 1 \
+    -X POST "$api/$documents/localChecks?documentId=$id" \
+    -H 'Content-Type: application/json' -d "$payload" >/dev/null
+  curl -fsS "$document" | jq -e --arg marker "$marker" '.fields.check.stringValue == $marker'
+)
 ```
 
 ## Connect the API when Firestore support is added
