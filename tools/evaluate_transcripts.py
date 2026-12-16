@@ -13,7 +13,8 @@ from phoenix.client import Client
 
 def normalize(text):
     text = unicodedata.normalize("NFC", text.casefold())
-    return "".join(" " if unicodedata.category(char).startswith("P") else char for char in text)
+    text = "".join(" " if unicodedata.category(char).startswith("P") else char for char in text)
+    return " ".join(text.split())
 
 
 def transcript_quality(output, expected):
@@ -58,7 +59,7 @@ def load_manifest(path):
     references = {}
     for clip, source in require_mapping(manifest.get("references"), "references").items():
         reference = read_transcript(path.parent, source)
-        if not normalize(reference).strip():
+        if not normalize(reference):
             raise ValueError(f"Reference for {clip!r} has no words to score.")
         references[clip] = reference
 

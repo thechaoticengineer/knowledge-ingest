@@ -17,6 +17,13 @@ class TranscriptEvaluationTests(unittest.TestCase):
         self.assertEqual(transcript_quality("Z\u0307O\u0301ŁC\u0301 DŹWIĘK", expected)[0]["score"], 0)
         self.assertEqual(transcript_quality("Zolc dźwięk", expected)[0]["score"], 0.5)
 
+    def test_wrapped_and_tab_separated_text_scores_by_word(self):
+        expected = {"reference": "Ala\u00a0ma\ndużego\tkota"}
+        complete = transcript_quality("Ala ma dużego kota", expected)
+        truncated = transcript_quality("Ala ma", expected)
+        self.assertEqual([row["score"] for row in complete], [0, 0])
+        self.assertEqual([row["score"] for row in truncated], [0.5, 2])
+
     def test_ending_omissions_distinguish_truncation_from_a_middle_gap(self):
         expected = {"reference": "Ala ma dużego kota"}
         self.assertEqual(transcript_quality("Ala ma", expected)[1]["score"], 2)

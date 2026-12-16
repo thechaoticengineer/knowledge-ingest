@@ -398,8 +398,9 @@ Open the printed Phoenix link to compare runs on the same clips. Both scores
 are better when lower. `word_error_rate` is word edits divided by reference
 words, so `0.05` means 5%. Its details show substitutions, deletions, and
 insertions. `ending_word_omissions` counts consecutive reference words deleted
-at the end of the alignment. Scoring ignores case and punctuation and preserves
-Polish diacritics. Replay reads the saved text without calling the speech models.
+at the end of the alignment. Scoring normalizes case, punctuation, and whitespace
+and preserves Polish diacritics. Replay reads the saved text without calling the
+speech models.
 
 Run the evaluation and chunking tests together with:
 
