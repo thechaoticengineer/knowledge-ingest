@@ -362,12 +362,17 @@ or chunking settings against the same human-checked reference transcript. Each
 run becomes a Phoenix experiment. The evaluator reads UTF-8 text files and
 stores references, outputs, and scores in the local Phoenix database.
 
-Start Phoenix with [uv](https://docs.astral.sh/uv/) and Python 3.14:
+Start a dedicated Phoenix instance from Bash with [uv](https://docs.astral.sh/uv/)
+and Python 3.14:
 
 ```bash
-PHOENIX_HOST=127.0.0.1 \
-  PHOENIX_WORKING_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/knowledge-ingest/phoenix" \
-  uv run --no-project --python 3.14 --with arize-phoenix==23.0.0 phoenix serve
+(
+  unset "${!PHOENIX_@}" || exit
+  PHOENIX_HOST=127.0.0.1 PHOENIX_PORT=6006 PHOENIX_GRPC_PORT=0 \
+    PHOENIX_ALLOW_EXTERNAL_RESOURCES=false \
+    PHOENIX_WORKING_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/knowledge-ingest/phoenix" \
+    uv run --no-project --no-env-file --python 3.14 --with arize-phoenix==23.0.0 phoenix serve
+)
 ```
 
 Create a manifest alongside your saved text files, for example `eval.json`:
