@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import unicodedata
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -98,20 +99,26 @@ def run_evaluations(client, name, references, runs):
     dataset = get_dataset(client, name, references)
     url = client.experiments.get_dataset_experiments_url(dataset.id)
     print(f"Compare experiments at {url}", flush=True)
-    for run, transcripts in runs.items():
-        def replay_transcript(input):
-            return transcripts[input["clip"]]
 
-        result = client.experiments.run_experiment(
-            dataset=dataset,
-            task=replay_transcript,
-            evaluators=[transcript_quality],
+    # Explicit API writes keep replay on the loopback client used for datasets.
+    for run, transcripts in runs.items():
+        experiment = client.experiments.create(
+            dataset_id=dataset.id,
+            dataset_version_id=dataset.version_id,
             experiment_name=run,
-            print_summary=False,
         )
-        evaluations = result["evaluation_runs"]
-        if len(evaluations) != 2 * len(references) or any(row.error for row in evaluations):
-            raise RuntimeError(f"Phoenix could not score every clip in {run!r}. Check {url}")
+        for example in dataset:
+            start = datetime.now(UTC)
+            transcript = transcripts[example["input"]["clip"]]
+            saved = client.experiments.log_run(
+                experiment_id=experiment["id"],
+                dataset_example_id=example["node_id"],
+                output=transcript,
+                start_time=start,
+                end_time=datetime.now(UTC),
+            )
+            for score in transcript_quality(transcript, example["output"]):
+                client.experiments.log_evaluation(experiment_run_id=saved["id"], **score)
         print(f"Saved {run!r} with {len(references)} scored clips.")
 
 
@@ -129,7 +136,7 @@ def main():
             run_evaluations(Client(http_client=http_client), name, references, runs)
     except httpx.ConnectError:
         parser.error(f"Could not connect to Phoenix at {endpoint}. Start the local server first.")
-    except (OSError, ValueError, RuntimeError, httpx.HTTPError) as error:
+    except (OSError, ValueError, httpx.HTTPError) as error:
         parser.error(str(error))
 
 
