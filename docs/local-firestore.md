@@ -1,6 +1,9 @@
 # Local Firestore emulator
 
-Start the emulator from the repository root with Docker Compose.
+Use Docker Engine 28.0.0 or later with Docker Compose. The emulator relies on
+loopback port isolation. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
+
+Start the emulator from the repository root.
 
 ```bash
 docker compose -f infra/local/compose.yaml up -d
